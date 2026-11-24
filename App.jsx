@@ -9672,17 +9672,16 @@ function PanelToast() {
 
 
 // ── Personal-Login ───────────────────────────────────────────────────────────
-// Vollbild: Laden-Foto unscharf und abgedunkelt im Hintergrund, in der Mitte
-// eine Glas-Karte mit dem Lottie-Schloss, PIN-Punkten, Zifferntasten und
-// "Angemeldet bleiben". Tippen → Schloss zuckt. Falscher PIN → Schloss
-// rüttelt, Punkte rot. Richtiger PIN → Schloss springt auf, aus dem Schloss-
-// Kreis breitet sich Dunkelgrün über den ganzen Bildschirm aus, danach blendet
-// das Grün weich aus und gibt das Panel frei, das schon darunter liegt.
+// Neu (Nov 2026): dunkelgrüner Kopf mit Schloss, Titel und PIN-Punkten, unten
+// ein helles Tastenfeld mit großen rechteckigen Tasten über die volle Breite.
+// Tasten reagieren schon beim Berühren (pointerdown) statt erst beim Loslassen,
+// keine Schrumpf-Animation auf der Taste und keine Lücken zwischen den Feldern —
+// dadurch geht beim schnellen Tippen keine Ziffer mehr verloren.
 function GateLockFallback({ open }) {
   return (
-    <svg width="64" height="64" viewBox="0 0 48 48" aria-hidden="true">
-      <path d="M16 22V15a8 8 0 0 1 16 0v7" fill="none" stroke="#fff6ea" strokeWidth="4.2" strokeLinecap="round" style={{ transformOrigin: '32px 22px', transform: open ? 'translateY(-4px) rotate(28deg)' : 'none', transition: 'transform .5s cubic-bezier(.34,1.5,.64,1)' }} />
-      <rect x="10" y="21" width="28" height="21" rx="6" fill="#fff6ea" />
+    <svg width="34" height="34" viewBox="0 0 48 48" aria-hidden="true">
+      <path d="M16 22V15a8 8 0 0 1 16 0v7" fill="none" stroke="#ffc738" strokeWidth="4.2" strokeLinecap="round" style={{ transformOrigin: '32px 22px', transform: open ? 'translateY(-4px) rotate(28deg)' : 'none', transition: 'transform .35s cubic-bezier(.34,1.5,.64,1)' }} />
+      <rect x="10" y="21" width="28" height="21" rx="6" fill="#ffc738" />
       <circle cx="24" cy="30" r="2.6" fill="#153826" />
       <rect x="22.8" y="31" width="2.4" height="5" rx="1.2" fill="#153826" />
     </svg>
@@ -9690,13 +9689,6 @@ function GateLockFallback({ open }) {
 }
 function StaffGate({ pin, pinLen, stage, keystroke, onKey, onBack, remember, setRemember, disabled, leaving, onExited, errorText }) {
   const doneRef = useRef(false);
-  const lockRef = useRef(null);
-  const [floodAt, setFloodAt] = useState('50% 30%');
-  useEffect(() => {
-    if (stage !== 'unlocked' || !lockRef.current) return;
-    const r = lockRef.current.getBoundingClientRect();
-    setFloodAt(`${Math.round(r.left + r.width / 2)}px ${Math.round(r.top + r.height / 2)}px`);
-  }, [stage]);
   useEffect(() => {
     if (!leaving) { doneRef.current = false; return undefined; }
     const t = setTimeout(() => { if (!doneRef.current) { doneRef.current = true; onExited(); } }, 260);
@@ -9707,122 +9699,89 @@ function StaffGate({ pin, pinLen, stage, keystroke, onKey, onBack, remember, set
     document.body.style.overflow = 'hidden';
     return () => { document.body.style.overflow = prev; };
   }, []);
-  const REMEMBER_OPTS = [{ id: '10m', label: '10 Min', hint: 'für 10 Minuten' }, { id: '1h', label: '1 Std', hint: 'für 1 Stunde' }, { id: 'today', label: 'Heute', hint: 'bis heute 23:59' }];
+  const REMEMBER_OPTS = [{ id: '10m', label: '10 Min' }, { id: '1h', label: '1 Std' }, { id: 'today', label: 'Heute' }];
   const remOn = !!remember;
-  const remHint = remOn ? `Ohne PIN ${(REMEMBER_OPTS.find((o) => o.id === remember) || REMEMBER_OPTS[1]).hint}` : 'PIN bei jedem Öffnen';
   const status = stage === 'wrong' ? (errorText || 'Falscher PIN') : stage === 'unlocked' ? 'Willkommen' : pin.length >= pinLen ? 'Prüfe…' : 'PIN eingeben';
-  const tap = stage === 'idle' && keystroke ? `${keystroke % 2 ? 'gTapA' : 'gTapB'} .22s ease` : 'none';
-  const lockAnim = stage === 'wrong' ? 'gRattle .5s ease' : tap;
+  // Sofort beim Berühren auslösen. Klick ohne Zeiger (Tastatur: Enter/Leertaste)
+  // hat detail === 0 und wird separat angenommen, Touch-Klicks danach ignoriert.
+  const down = (k) => (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    onKey(k);
+  };
+  const kbd = (k) => (e) => { if (e.detail === 0) onKey(k); };
 
-  // Per Portal direkt in <body>: echtes Vollbild über allen anderen Ebenen.
   return ReactDOM.createPortal(
-    <div className={`g-root ${leaving ? 'g-leave' : ''}`} role="dialog" aria-label="Personal-Bereich entsperren">
+    <div className={`p-root ${leaving ? 'p-leave' : ''} ${stage === 'unlocked' ? 'p-ok' : ''}`} role="dialog" aria-label="Personal-Bereich entsperren">
       <style>{`
-        .g-root { position: fixed; inset: 0; z-index: 600; height: 100dvh; overflow: hidden; display: flex; flex-direction: column; font-variant-numeric: tabular-nums; color: #153826; background: linear-gradient(160deg, #fff8ee 0%, #fff1de 45%, #f3f8ef 100%); }
-        .g-blob { position: absolute; border-radius: 50%; filter: blur(46px); opacity: .75; pointer-events: none; }
-        .g-b1 { width: 320px; height: 320px; left: -90px; top: -70px; background: #ffd2a6; animation: gDrift1 14s ease-in-out infinite alternate; }
-        .g-b2 { width: 280px; height: 280px; right: -80px; top: 28%; background: #ffe79a; animation: gDrift2 16s ease-in-out infinite alternate; }
-        .g-b3 { width: 300px; height: 300px; left: 10%; bottom: -110px; background: #c6eed7; animation: gDrift1 18s ease-in-out infinite alternate-reverse; }
-        @keyframes gDrift1 { from { transform: translate(0,0) scale(1); } to { transform: translate(40px, 30px) scale(1.12); } }
-        @keyframes gDrift2 { from { transform: translate(0,0) scale(1); } to { transform: translate(-36px, 40px) scale(1.08); } }
-        .g-wrap { position: relative; flex: 1; display: flex; flex-direction: column; padding: max(10px, env(safe-area-inset-top)) 16px max(14px, env(safe-area-inset-bottom)); min-height: 0; }
-        .g-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 700; padding: 8px 12px 8px 6px; border-radius: 999px; color: #153826; background: rgba(255,255,255,.7); box-shadow: 0 2px 8px rgba(21,56,38,.06); }
-        .g-card { margin: auto; width: 100%; max-width: 360px; border-radius: 30px; padding: clamp(16px, 2.6dvh, 22px) 16px 14px; background: rgba(255,255,255,.78); border: 1px solid rgba(255,255,255,.9); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 24px 60px rgba(150,90,30,.14), 0 2px 0 rgba(255,255,255,.8) inset; display: flex; flex-direction: column; align-items: center; gap: clamp(8px, 1.7dvh, 16px); transition: transform .5s cubic-bezier(.7,0,.25,1), opacity .45s ease; }
-        .g-card.shake { animation: gShake .42s ease; }
-        .g-lockbox { width: clamp(84px, 12dvh, 100px); height: clamp(84px, 12dvh, 100px); border-radius: 50%; background: linear-gradient(145deg, #1f5238, #153826); display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 6px rgba(255,199,56,.35), 0 12px 26px rgba(21,56,38,.25); overflow: hidden; flex-shrink: 0; }
-        .g-lock { display: flex; align-items: center; justify-content: center; transform-origin: 50% 35%; }
-        @keyframes gTapA { 0%,100% { transform: scale(1); } 45% { transform: scale(1.06); } }
-        @keyframes gTapB { 0%,100% { transform: scale(1); } 45% { transform: scale(1.06); } }
-        @keyframes gRattle { 0%,100% { transform: rotate(0); } 15% { transform: rotate(-9deg); } 35% { transform: rotate(8deg); } 55% { transform: rotate(-6deg); } 75% { transform: rotate(4deg); } }
-        .g-greet { font-size: 13px; font-weight: 700; text-align: center; color: #e0661a; margin-bottom: 2px; }
-        .g-title { font-size: 21px; font-weight: 900; letter-spacing: -.01em; text-align: center; color: #153826; }
-        .g-status { font-size: 14px; font-weight: 600; min-height: 20px; text-align: center; color: ${stage === 'wrong' ? '#d93636' : stage === 'unlocked' ? '#1f8a4c' : 'rgba(21,56,38,.55)'}; }
-        .g-dots { display: flex; gap: 14px; justify-content: center; }
-        .g-dots.g-wrong { animation: gShake .42s ease; }
-        @keyframes gShake { 0%,100% { transform: translateX(0); } 20% { transform: translateX(-9px); } 40% { transform: translateX(8px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(3px); } }
-        .g-dot { width: 13px; height: 13px; border-radius: 50%; border: 2px solid rgba(21,56,38,.2); transition: background .2s, border-color .2s; }
-        .g-dot.on { background: #ff6a1a; border-color: #ff6a1a; box-shadow: 0 2px 6px rgba(255,106,26,.4); }
-        .g-dot.new { animation: gPop .26s cubic-bezier(.2,1.6,.4,1) both; }
-        @keyframes gPop { from { transform: scale(.3); } to { transform: none; } }
-        .g-wrong .g-dot.on { background: #e5484d; border-color: #e5484d; box-shadow: none; }
-        .g-ok .g-dot { background: #2fb26a; border-color: #2fb26a; transition: background .2s var(--d), border-color .2s var(--d); }
-        .g-keys { display: grid; grid-template-columns: repeat(3, var(--k)); justify-content: center; gap: clamp(8px, 1.5dvh, 14px) clamp(18px, 6vw, 28px); --k: clamp(56px, 8.4dvh, 70px); }
-        .g-key { width: var(--k); height: var(--k); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: calc(var(--k) * .4); font-weight: 600; color: #153826; background: #fff; border: 1px solid #f0e4cf; box-shadow: 0 3px 8px rgba(150,90,30,.08); transition: transform .08s ease, background .15s ease; -webkit-tap-highlight-color: transparent; touch-action: manipulation; user-select: none; }
-        .g-key:active { transform: scale(.93); background: #ffe2c4; }
-        .g-key:disabled { opacity: .45; }
-        .g-del { background: transparent !important; border-color: transparent !important; box-shadow: none !important; color: #8a7a5c; }
-        .g-rem { width: 100%; border-radius: 18px; background: #fbf5ea; border: 1px solid #f0e4cf; }
-        .g-rem-row { width: 100%; display: flex; align-items: center; gap: 11px; padding: 10px 12px; text-align: left; border-radius: 18px; }
-        .g-rem-ico { width: 32px; height: 32px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: ${remOn ? 'rgba(255,106,26,.15)' : '#fff'}; color: ${remOn ? '#e0661a' : '#8a7a5c'}; transition: background .2s, color .2s; flex-shrink: 0; }
-        .g-rem-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-        .g-rem-text b { font-size: 14px; font-weight: 800; color: #153826; }
-        .g-rem-text small { font-size: 12px; font-weight: 500; color: #8a7a5c; }
-        .g-switch { width: 44px; height: 26px; border-radius: 13px; padding: 3px; background: ${remOn ? '#ff6a1a' : '#e3d7c2'}; transition: background .2s; flex-shrink: 0; }
-        .g-switch i { display: block; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); transform: translateX(${remOn ? '18px' : '0'}); transition: transform .22s cubic-bezier(.3,1.4,.5,1); }
-        .g-rem-opts { display: grid; grid-template-rows: ${remOn ? '1fr' : '0fr'}; transition: grid-template-rows .28s ease; }
-        .g-rem-opts > div { overflow: hidden; }
-        .g-seg { display: flex; gap: 4px; margin: 0 10px 10px; padding: 3px; border-radius: 12px; background: #efe5d3; }
-        .g-seg button { flex: 1; padding: 7px 0; border-radius: 9px; font-size: 12.5px; font-weight: 800; color: #8a7a5c; transition: background .2s, color .2s; }
-        .g-seg button[aria-pressed="true"] { background: #ff6a1a; color: #fff; box-shadow: 0 2px 6px rgba(255,106,26,.35); }
-        .g-back:focus-visible, .g-key:focus-visible, .g-rem-row:focus-visible, .g-seg button:focus-visible { outline: 2px solid #ff6a1a; outline-offset: 2px; }
-        .g-flood { position: absolute; inset: 0; z-index: 5; background: radial-gradient(circle at var(--at), #ffffff 0%, #fff6ea 45%, #eef8f1 100%); clip-path: circle(0px at var(--at)); animation: gFlood .3s cubic-bezier(.65,0,.25,1) .04s forwards; }
-        @keyframes gFlood { to { clip-path: circle(150% at var(--at)); } }
-        .g-root.g-leave { opacity: 0; transition: opacity .2s ease; }
-        @media (prefers-reduced-motion: reduce) { .g-root, .g-root * { animation: none !important; transition: none !important; } }
+        .p-root { position: fixed; inset: 0; z-index: 600; height: 100dvh; display: flex; flex-direction: column; background: #153826; color: #fff; font-variant-numeric: tabular-nums; -webkit-user-select: none; user-select: none; transition: opacity .22s ease; }
+        .p-root.p-leave { opacity: 0; }
+        .p-head { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: max(10px, env(safe-area-inset-top)) 16px 18px; background: radial-gradient(120% 90% at 50% 0%, #22573c 0%, #153826 70%); }
+        .p-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 700; padding: 8px 14px 8px 8px; border-radius: 999px; color: #fff; background: rgba(255,255,255,.1); }
+        .p-mid { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(8px, 1.6dvh, 14px); }
+        .p-lock { width: 64px; height: 64px; border-radius: 20px; display: flex; align-items: center; justify-content: center; background: rgba(255,199,56,.14); border: 1px solid rgba(255,199,56,.35); }
+        .p-wrongshake { animation: pShake .42s ease; }
+        @keyframes pShake { 0%,100% { transform: translateX(0); } 20% { transform: translateX(-10px); } 40% { transform: translateX(9px); } 60% { transform: translateX(-6px); } 80% { transform: translateX(3px); } }
+        .p-title { font-size: 22px; font-weight: 900; letter-spacing: -.01em; }
+        .p-status { font-size: 14px; font-weight: 600; min-height: 20px; text-align: center; padding: 0 12px; color: ${stage === 'wrong' ? '#ff9b8f' : stage === 'unlocked' ? '#7be0a5' : 'rgba(255,255,255,.65)'}; }
+        .p-dots { display: flex; gap: 16px; padding: 6px 0; }
+        .p-dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255,255,255,.45); transition: background .12s, border-color .12s, transform .12s; }
+        .p-dot.on { background: #ffc738; border-color: #ffc738; transform: scale(1.08); }
+        .p-dots.bad .p-dot.on { background: #ff6b5e; border-color: #ff6b5e; }
+        .p-ok .p-dot { background: #4cd387; border-color: #4cd387; }
+        .p-pad { background: #fbf6ec; color: #153826; border-radius: 26px 26px 0 0; padding: 14px 12px max(12px, env(safe-area-inset-bottom)); box-shadow: 0 -10px 30px rgba(0,0,0,.18); }
+        .p-rem { display: flex; align-items: center; gap: 8px; margin: 0 2px 12px; }
+        .p-remlbl { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 800; padding: 8px 12px 8px 8px; border-radius: 12px; background: ${remOn ? '#ffe7d3' : '#f0e8d8'}; color: ${remOn ? '#c2520f' : '#6f6450'}; flex-shrink: 0; }
+        .p-box { width: 20px; height: 20px; border-radius: 6px; display: flex; align-items: center; justify-content: center; background: ${remOn ? '#ff6a1a' : '#fff'}; border: 2px solid ${remOn ? '#ff6a1a' : '#cfc3ab'}; color: #fff; }
+        .p-seg { flex: 1; display: flex; gap: 4px; padding: 3px; border-radius: 12px; background: #f0e8d8; opacity: ${remOn ? 1 : 0}; pointer-events: ${remOn ? 'auto' : 'none'}; transition: opacity .18s; }
+        .p-seg button { flex: 1; padding: 7px 0; border-radius: 9px; font-size: 12.5px; font-weight: 800; color: #6f6450; }
+        .p-seg button[aria-pressed="true"] { background: #ff6a1a; color: #fff; }
+        .p-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+        .p-key { height: clamp(58px, 9dvh, 76px); border-radius: 16px; display: flex; align-items: center; justify-content: center; font-size: clamp(26px, 3.8dvh, 32px); font-weight: 700; color: #153826; background: #fff; border: 1px solid #ebe1cc; box-shadow: 0 2px 0 #e6dac2; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: background .08s; }
+        .p-key:active, .p-key.p-hit { background: #ffd9b8; border-color: #ffbf8a; }
+        .p-key.p-fn { background: transparent; border-color: transparent; box-shadow: none; color: #6f6450; font-size: 15px; }
+        .p-key.p-fn:active { background: #f0e8d8; }
+        .p-key:disabled { opacity: .5; }
+        .p-back:focus-visible, .p-key:focus-visible, .p-remlbl:focus-visible, .p-seg button:focus-visible { outline: 3px solid #ff6a1a; outline-offset: 2px; }
+        @media (prefers-reduced-motion: reduce) { .p-root, .p-root * { animation: none !important; transition: none !important; } }
       `}</style>
-      <div className="g-blob g-b1" aria-hidden="true" />
-      <div className="g-blob g-b2" aria-hidden="true" />
-      <div className="g-blob g-b3" aria-hidden="true" />
-      {stage === 'unlocked' && <div className="g-flood" style={{ '--at': floodAt }} aria-hidden="true" />}
-      <div className="g-wrap">
-        <button className="g-back" onClick={onBack} disabled={disabled}>
+      <div className="p-head">
+        <button className="p-back" onClick={onBack} disabled={disabled}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6" /></svg>
           Website
         </button>
-        <div className={`g-card ${stage === 'wrong' ? 'shake' : ''}`}>
-          <div className="g-lockbox" ref={lockRef}>
-            <div className="g-lock" style={{ animation: lockAnim }}>
-              <LottiePlayer src="/animations/padlock.json" size={128} holdFrame={10} playSegment={stage === 'unlocked' ? [10, 24] : undefined} placeholder={<GateLockFallback open={stage === 'unlocked'} />} />
-            </div>
+        <div className="p-mid">
+          <div className={`p-lock ${stage === 'wrong' ? 'p-wrongshake' : ''}`}><GateLockFallback open={stage === 'unlocked'} /></div>
+          <div className="p-title">Personal-Bereich</div>
+          <div className="p-status" aria-live="polite">{status}</div>
+          <div className={`p-dots ${stage === 'wrong' ? 'bad p-wrongshake' : ''}`} aria-hidden="true">
+            {Array.from({ length: pinLen }).map((_, i) => <span key={i} className={`p-dot ${i < pin.length ? 'on' : ''}`} />)}
           </div>
-          <div>
-            <div className="g-greet">{(() => { const h = new Date().getHours(); return h < 11 ? 'Guten Morgen ☀️' : h < 17 ? 'Hallo 👋' : 'Guten Abend 🌙'; })()}</div>
-            <div className="g-title">Personal-Bereich</div>
-            <div className="g-status" aria-live="polite">{status}</div>
+        </div>
+      </div>
+      <div className="p-pad">
+        <div className="p-rem">
+          <button className="p-remlbl" role="switch" aria-checked={remOn} onClick={() => setRemember(remOn ? null : '1h')} disabled={disabled}>
+            <span className="p-box" aria-hidden="true">{remOn && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 5 5 9-10" /></svg>}</span>
+            Angemeldet bleiben
+          </button>
+          <div className="p-seg" role="group" aria-label="Wie lange angemeldet bleiben">
+            {REMEMBER_OPTS.map((o) => (
+              <button key={o.id} aria-pressed={remember === o.id} onClick={() => setRemember(o.id)} disabled={disabled} tabIndex={remOn ? 0 : -1}>{o.label}</button>
+            ))}
           </div>
-          <div className={`g-dots ${stage === 'wrong' ? 'g-wrong' : ''} ${stage === 'unlocked' ? 'g-ok' : ''}`} aria-hidden="true">
-            {Array.from({ length: pinLen }).map((_, i) => {
-              const isNew = i === pin.length - 1 && stage === 'idle';
-              return <span key={isNew ? `d${i}-${keystroke}` : `d${i}`} className={`g-dot ${i < pin.length || stage === 'unlocked' ? 'on' : ''} ${isNew ? 'new' : ''}`} style={{ '--d': `${i * 0.05}s` }} />;
-            })}
-          </div>
-          <div className="g-keys">
-            {['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'].map((k, i) => (k === '' ? <span key={i} /> : (
-              <button key={i} className={`g-key ${k === 'del' ? 'g-del' : ''}`} onClick={() => onKey(k)} disabled={disabled || (k === 'del' && !pin.length)} aria-label={k === 'del' ? 'Letzte Ziffer löschen' : k} style={k === 'del' && !pin.length ? { visibility: 'hidden' } : undefined}>
+        </div>
+        <div className="p-keys">
+          {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clr', '0', 'del'].map((k) => {
+            if (k === 'clr') return <button key={k} className="p-key p-fn" onPointerDown={(e) => { e.preventDefault(); for (let i = 0; i < pinLen; i++) onKey('del'); }} disabled={disabled || !pin.length} aria-label="Alles löschen" style={!pin.length ? { visibility: 'hidden' } : undefined}>Löschen</button>;
+            return (
+              <button key={k} className={`p-key ${k === 'del' ? 'p-fn' : ''}`} onPointerDown={down(k)} onClick={kbd(k)} disabled={disabled || (k === 'del' && !pin.length)} aria-label={k === 'del' ? 'Letzte Ziffer löschen' : k} style={k === 'del' && !pin.length ? { visibility: 'hidden' } : undefined}>
                 {k === 'del' ? (
-                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7z" /><path d="m12.5 9.5 5 5m0-5-5 5" /></svg>
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7z" /><path d="m12.5 9.5 5 5m0-5-5 5" /></svg>
                 ) : k}
               </button>
-            )))}
-          </div>
-          <div className="g-rem">
-            <button className="g-rem-row" role="switch" aria-checked={remOn} onClick={() => setRemember(remOn ? null : '1h')} disabled={disabled}>
-              <span className="g-rem-ico" aria-hidden="true">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="3" /><path d="M10.5 18h3" /></svg>
-              </span>
-              <span className="g-rem-text"><b>Angemeldet bleiben</b><small>{remHint}</small></span>
-              <span className="g-switch" aria-hidden="true"><i /></span>
-            </button>
-            <div className="g-rem-opts">
-              <div>
-                <div className="g-seg" role="group" aria-label="Wie lange angemeldet bleiben">
-                  {REMEMBER_OPTS.map((o) => (
-                    <button key={o.id} aria-pressed={remember === o.id} onClick={() => setRemember(o.id)} disabled={disabled} tabIndex={remOn ? 0 : -1}>{o.label}</button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
+            );
+          })}
         </div>
       </div>
     </div>,
@@ -10496,12 +10455,18 @@ function StaffPanelView({ back }) {
   }, [pin]);
   // Eigene Zifferntastatur (statt Handy-Tastatur) + Tastatur am Computer
   const pinLen = staffPinLen;
+  const pinRef = useRef('');
+  pinRef.current = pin;
   const pressPinKey = (k) => {
     if (unlocking || unlockStage !== 'idle') return;
-    if (k === 'del') { setPin((p) => p.slice(0, -1)); return; }
-    if (pin.length >= pinLen) return;
+    // Aktuellen PIN aus der Ref lesen: bei schnellem Tippen kommen mehrere
+    // Tasten vor dem nächsten Rendern an, "pin" aus dem Render wäre veraltet.
+    const cur = pinRef.current;
+    if (k === 'del') { pinRef.current = cur.slice(0, -1); setPin(pinRef.current); return; }
+    if (cur.length >= pinLen) return;
+    pinRef.current = cur + k;
     setKeystroke((x) => x + 1);
-    setPin(pin + k);
+    setPin(pinRef.current);
     try { if (navigator.vibrate) navigator.vibrate(8); } catch {}
   };
   const pressPinKeyRef = useRef(pressPinKey);
