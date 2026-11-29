@@ -7,7 +7,40 @@ import {
 } from 'lucide-react';
 
 /* ============ DESIGN TOKENS ============ */
-const GREEN = '#153826';
+// Farbschema: Standard Dunkelgrün; Test "Petrol" (Farbe der Servietten im Laden)
+// über ?renk=petrol einschalten, ?renk=normal wieder aus (bleibt im Browser gespeichert).
+const THEME_PETROL = (() => {
+  try {
+    const p = new URLSearchParams(window.location.search).get('renk');
+    if (p === 'petrol') localStorage.setItem('bk_theme', 'petrol');
+    else if (p === 'normal') localStorage.removeItem('bk_theme');
+    return localStorage.getItem('bk_theme') === 'petrol';
+  } catch { return false; }
+})();
+const GREEN = THEME_PETROL ? '#33525a' : '#153826';
+const GREEN_2 = THEME_PETROL ? '#3d626b' : '#1f5238';
+const GREEN_3 = THEME_PETROL ? '#46707a' : '#22573c';
+const GREEN_DEEP = THEME_PETROL ? '#22383e' : '#0f2a1c';
+const GREEN_RGB = THEME_PETROL ? '51,82,90' : '21,56,38';
+// Weitere dunkle Grüntöne im Petrol-Test in Petrol umrechnen (Farbton 193°, etwas heller/weniger gesättigt).
+function petrolRgb(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b); let l = (mx + mn) / 2;
+  let s = mx === mn ? 0 : (l > 0.5 ? (mx - mn) / (2 - mx - mn) : (mx - mn) / (mx + mn));
+  const h = 193 / 360; s = s * 0.62; l = Math.min(0.6, l * 1.5 + 0.02);
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+  const f = (t) => { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 0.5 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
+  return [f(h + 1 / 3), f(h), f(h - 1 / 3)].map((x) => Math.round(x * 255));
+}
+function tg(hex) {
+  if (!THEME_PETROL) return hex;
+  const n = parseInt(hex.slice(1), 16);
+  return '#' + petrolRgb(n >> 16, (n >> 8) & 255, n & 255).map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+function tgRgb(rgb) {
+  if (!THEME_PETROL) return rgb;
+  return petrolRgb(...rgb.split(',').map(Number)).join(',');
+}
 const ORANGE = '#ff6a1a';
 const GOLD = '#ffc738';
 const CREAM = '#fff6ea';
@@ -544,7 +577,7 @@ function useLang() {
   return { lang, setLang: changeLang, t };
 }
 
-const LANG_COLORS = { de: '#e6b800', en: '#e65a0a', tr: '#d62828', ro: '#2d6a4f', nl: '#e65a0a', sq: '#153826', ku: '#ffc738', pl: '#d62828' };
+const LANG_COLORS = { de: '#e6b800', en: '#e65a0a', tr: '#d62828', ro: '#2d6a4f', nl: '#e65a0a', sq: GREEN, ku: '#ffc738', pl: '#d62828' };
 const CHOOSE_LANG_TITLE = { de: '🌐 Sprache wählen', en: '🌐 Choose language', tr: '🌐 Dil seç', ro: '🌐 Alege limba', nl: '🌐 Kies taal', sq: '🌐 Zgjidh gjuhën', ku: '🌐 Ziman hilbijêre', pl: '🌐 Wybierz język' };
 
 function LanguageSwitcher({ lang, setLang, dark }) {
@@ -558,7 +591,7 @@ function LanguageSwitcher({ lang, setLang, dark }) {
         <div className="fixed inset-0 z-[300] flex items-center justify-center p-6" style={{ background: 'rgba(0,0,0,.75)', animation: 'modalBgFade .25s ease' }} onClick={() => setOpen(false)}>
           <div
             className="w-full max-w-xs rounded-3xl p-5"
-            style={{ background: GREEN, border: '1px solid rgba(255,199,56,.25)', boxShadow: '0 30px 70px rgba(21,56,38,.5)', animation: 'modalCardUp .3s cubic-bezier(.25,.46,.45,.94)' }}
+            style={{ background: GREEN, border: '1px solid rgba(255,199,56,.25)', boxShadow: `0 30px 70px rgba(${GREEN_RGB},.5)`, animation: 'modalCardUp .3s cubic-bezier(.25,.46,.45,.94)' }}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="text-center font-black text-base mb-4" style={{ color: GOLD }}>{CHOOSE_LANG_TITLE[lang] || CHOOSE_LANG_TITLE.de}</div>
@@ -1015,7 +1048,7 @@ function FavoriteHeart({ id, favorites, setFavorites, size = 16 }) {
     <button
       onClick={(e) => { e.stopPropagation(); setFavorites(toggleFavoriteId(id)); }}
       className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0"
-      style={{ background: isFav ? '#fdecd4' : 'rgba(21,56,38,.06)' }}
+      style={{ background: isFav ? '#fdecd4' : `rgba(${GREEN_RGB},.06)` }}
     >
       <Heart size={size} fill={isFav ? CHILI : 'none'} color={isFav ? CHILI : '#a4906c'} strokeWidth={2} />
     </button>
@@ -1351,7 +1384,7 @@ async function generateReceiptImage({ items, total, code, name, pickupTime, note
   ctx.fillRect(0, 0, W, H);
 
   // header band
-  ctx.fillStyle = '#153826';
+  ctx.fillStyle = GREEN;
   ctx.fillRect(0, 0, W, 130);
   ctx.fillStyle = '#FFC738';
   ctx.font = '900 26px -apple-system, Segoe UI, Arial';
@@ -1368,7 +1401,7 @@ async function generateReceiptImage({ items, total, code, name, pickupTime, note
   let y = 150;
 
   // code box
-  ctx.fillStyle = '#153826';
+  ctx.fillStyle = GREEN;
   const boxH = 56;
   const r = 14;
   ctx.beginPath();
@@ -1390,7 +1423,7 @@ async function generateReceiptImage({ items, total, code, name, pickupTime, note
   y += boxH + 30;
 
   // items title
-  ctx.fillStyle = '#153826';
+  ctx.fillStyle = GREEN;
   ctx.font = '800 14px -apple-system, Segoe UI, Arial';
   ctx.textAlign = 'left';
   ctx.fillText('BESTELLUNG', PAD, y);
@@ -1402,7 +1435,7 @@ async function generateReceiptImage({ items, total, code, name, pickupTime, note
 
   items.forEach((it) => {
     ctx.font = '600 15px -apple-system, Segoe UI, Arial';
-    ctx.fillStyle = '#153826';
+    ctx.fillStyle = GREEN;
     ctx.textAlign = 'left';
     const nameLines = wrapCanvasText(ctx, `${it.qty}x ${it.name}`, W - PAD * 2 - 90);
     nameLines.forEach((ln, i) => {
@@ -1424,11 +1457,11 @@ async function generateReceiptImage({ items, total, code, name, pickupTime, note
 
   ctx.textAlign = 'left';
   ctx.font = '800 17px -apple-system, Segoe UI, Arial';
-  ctx.fillStyle = '#153826';
+  ctx.fillStyle = GREEN;
   ctx.fillText('GESAMT', PAD, y);
   ctx.textAlign = 'right';
   ctx.font = '900 22px -apple-system, Segoe UI, Arial';
-  ctx.fillStyle = '#153826';
+  ctx.fillStyle = GREEN;
   ctx.fillText(fmt(total), W - PAD, y);
   y += 28;
 
@@ -1482,7 +1515,7 @@ function InfoPageView({ slug, onHome }) {
   return (
     <div className="min-h-screen w-full flex flex-col items-center px-4 py-6" style={{ background: CREAM }}>
       <img src="/logo.png" alt="Bodrum Kebap" className="w-14 h-14 rounded-full mb-4" style={{ background: GREEN }} />
-      <img src={page.img} alt={page.alt} className="w-full rounded-3xl" style={{ maxWidth: 520, boxShadow: '0 18px 44px rgba(21,56,38,.18)', animation: 'infoIn .5s cubic-bezier(.2,.8,.2,1) both' }} />
+      <img src={page.img} alt={page.alt} className="w-full rounded-3xl" style={{ maxWidth: 520, boxShadow: `0 18px 44px rgba(${GREEN_RGB},.18)`, animation: 'infoIn .5s cubic-bezier(.2,.8,.2,1) both' }} />
       <style>{`@keyframes infoIn { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: none; } } @media (prefers-reduced-motion: reduce) { img { animation: none !important; } }`}</style>
       <div className="w-full rounded-2xl p-4 mt-5 text-center" style={{ maxWidth: 520, background: '#fff', border: '1px solid #ece2cf' }}>
         <div className="text-[11px] font-black tracking-[.14em] mb-1.5" style={{ color: '#a4906c' }}>{t('heroOpeningHours').toUpperCase()}</div>
@@ -1490,7 +1523,7 @@ function InfoPageView({ slug, onHome }) {
         {H.closedLine && <div className="font-bold text-sm mt-0.5" style={{ color: CHILI }}>{H.closedLine}</div>}
         {H.notes.map((n, i) => <div key={i} className="text-xs font-semibold mt-1.5" style={{ color: ORANGE }}>ℹ️ {n}</div>)}
       </div>
-      <button onClick={onHome} className="w-full mt-4 py-3.5 rounded-2xl font-black text-sm text-white" style={{ maxWidth: 520, background: GREEN, boxShadow: '0 8px 20px rgba(21,56,38,.25)' }}>{t('tischMenuBackHome')} →</button>
+      <button onClick={onHome} className="w-full mt-4 py-3.5 rounded-2xl font-black text-sm text-white" style={{ maxWidth: 520, background: GREEN, boxShadow: `0 8px 20px rgba(${GREEN_RGB},.25)` }}>{t('tischMenuBackHome')} →</button>
     </div>
   );
 }
@@ -1840,8 +1873,8 @@ function OnlineOrderButton({ lang, test }) {
         .oo-txt { flex: 1; min-width: 0; line-height: 1.15; text-shadow: 0 1px 2px rgba(120,20,40,.35); }
         .oo-title { font-size: 21px; font-weight: 900; letter-spacing: -.01em; }
         .oo-sub { font-size: 12.5px; font-weight: 700; opacity: .95; margin-top: 3px; }
-        .oo-arrow { flex: 0 0 auto; width: 38px; height: 38px; border-radius: 50%; background: rgba(21,56,38,.9); color: #ffc738; display: flex; align-items: center; justify-content: center; animation: ooArrow 1.4s ease-in-out infinite; }
-        .oo-test { position: absolute; top: -9px; right: 14px; background: #153826; color: #ffc738; font-size: 9.5px; font-weight: 900; letter-spacing: .12em; padding: 3px 8px; border-radius: 999px; border: 1px solid rgba(255,199,56,.6); }
+        .oo-arrow { flex: 0 0 auto; width: 38px; height: 38px; border-radius: 50%; background: rgba(${GREEN_RGB},.9); color: #ffc738; display: flex; align-items: center; justify-content: center; animation: ooArrow 1.4s ease-in-out infinite; }
+        .oo-test { position: absolute; top: -9px; right: 14px; background: ${GREEN}; color: #ffc738; font-size: 9.5px; font-weight: 900; letter-spacing: .12em; padding: 3px 8px; border-radius: 999px; border: 1px solid rgba(255,199,56,.6); }
         @keyframes ooFlow { from { background-position: 0% 0; } to { background-position: 250% 0; } }
         @keyframes ooBob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
         @keyframes ooRing { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(1.08, 1.25); opacity: 0; } }
@@ -1962,7 +1995,7 @@ function TopBar({ onHome, title, dark = true, staffActions }) {
         {globalNavOpen && !staffActions && (
           <>
             <div className="fixed inset-0" style={{ zIndex: 199 }} onClick={() => setGlobalNavOpen(false)} />
-            <div className="absolute top-11 right-0 w-56 rounded-2xl py-2" style={{ background: GREEN, boxShadow: '0 12px 30px rgba(21,56,38,.4)', zIndex: 200, animation: 'modalCardUp .25s cubic-bezier(.25,.46,.45,.94)' }}>
+            <div className="absolute top-11 right-0 w-56 rounded-2xl py-2" style={{ background: GREEN, boxShadow: `0 12px 30px rgba(${GREEN_RGB},.4)`, zIndex: 200, animation: 'modalCardUp .25s cubic-bezier(.25,.46,.45,.94)' }}>
               <button onClick={() => { setGlobalNavOpen(false); go('home'); }} className="w-full text-left px-4 py-3 text-sm font-semibold" style={{ color: '#d9cdb4' }}>{t('backToHomeBtn')}</button>
               {orderingEnabled() ? <button onClick={() => { setGlobalNavOpen(false); go('whatsapp'); }} className="w-full text-left px-4 py-3 text-sm font-semibold" style={{ color: '#d9cdb4' }}>{t('navMenu')}</button> : <button onClick={() => { setGlobalNavOpen(false); go('tischmenu'); }} className="w-full text-left px-4 py-3 text-sm font-semibold" style={{ color: '#d9cdb4' }}>{t('navMenu')}</button>}
               {orderingEnabled() && <button onClick={() => { setGlobalNavOpen(false); go('group'); }} className="w-full text-left px-4 py-3 text-sm font-semibold" style={{ color: '#d9cdb4' }}>{t('titleGroup')}</button>}
@@ -2138,7 +2171,7 @@ function ReceiptView({ snapshot, onClose }) {
   return (
     <ConfigModal onClose={onClose}>
       <div className="p-5">
-        <div className="rounded-2xl overflow-hidden" style={{ background: '#FFF6EA', boxShadow: '0 8px 24px rgba(21,56,38,.12)' }}>
+        <div className="rounded-2xl overflow-hidden" style={{ background: '#FFF6EA', boxShadow: `0 8px 24px rgba(${GREEN_RGB},.12)` }}>
           <div className="text-center py-6 px-5" style={{ background: GREEN }}>
             <div className="font-black text-xl" style={{ color: GOLD }}>🥙 BODRUM KEBAP</div>
             <div className="text-xs font-bold mt-1" style={{ color: '#fff' }}>VECHTA · Oyther Straße 37</div>
@@ -2186,7 +2219,7 @@ function ConfigModal({ onClose, children, z }) {
   return ReactDOM.createPortal(
     <div
       className="fixed inset-0 flex items-end sm:items-center justify-center p-0 sm:p-6"
-      style={{ background: 'rgba(21,56,38,.55)', backdropFilter: 'blur(5px)', WebkitBackdropFilter: 'blur(5px)', zIndex: z || 150, animation: 'modalBgFade .35s ease' }}
+      style={{ background: `rgba(${GREEN_RGB},.55)`, backdropFilter: 'blur(5px)', WebkitBackdropFilter: 'blur(5px)', zIndex: z || 150, animation: 'modalBgFade .35s ease' }}
       onClick={onClose}
     >
       <div
@@ -2212,7 +2245,7 @@ function CartPopEmoji({ trigger }) {
   }, [trigger]);
   if (!show) return null;
   return (
-    <div className="pointer-events-none fixed left-1/2 top-6 flex items-center gap-3 pl-3 pr-5 py-3 rounded-2xl overflow-hidden" style={{ zIndex: 300, transform: 'translateX(-50%)', background: `linear-gradient(135deg, ${GREEN}, #1d4530)`, border: `1px solid rgba(255,199,56,.35)`, boxShadow: '0 16px 40px rgba(21,56,38,.5), 0 0 0 1px rgba(255,199,56,.08)', animation: 'toastSlide 1.9s cubic-bezier(.22,1,.36,1) forwards' }}>
+    <div className="pointer-events-none fixed left-1/2 top-6 flex items-center gap-3 pl-3 pr-5 py-3 rounded-2xl overflow-hidden" style={{ zIndex: 300, transform: 'translateX(-50%)', background: `linear-gradient(135deg, ${GREEN}, ${tg('#1d4530')})`, border: `1px solid rgba(255,199,56,.35)`, boxShadow: `0 16px 40px rgba(${GREEN_RGB},.5), 0 0 0 1px rgba(255,199,56,.08)`, animation: 'toastSlide 1.9s cubic-bezier(.22,1,.36,1) forwards' }}>
       <span className="absolute inset-0" style={{ background: 'linear-gradient(120deg, transparent 30%, rgba(255,199,56,.14) 50%, transparent 70%)', animation: 'toastSheen 1.9s ease forwards' }} />
       <span className="relative w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: `linear-gradient(135deg, ${GOLD}, #ffb020)`, boxShadow: '0 0 0 4px rgba(255,199,56,.15)', animation: 'checkPop .5s cubic-bezier(.34,1.56,.64,1) .1s both' }}>
         <Check size={16} color={GREEN} strokeWidth={3.5} />
@@ -2303,7 +2336,7 @@ function WheelWidget({ onWin, compact, prizes }) {
 
   return (
     <div className="flex flex-col items-center">
-      <div className="relative" style={{ width: size, height: size, filter: 'drop-shadow(0 14px 28px rgba(21,56,38,.4))' }}>
+      <div className="relative" style={{ width: size, height: size, filter: `drop-shadow(0 14px 28px rgba(${GREEN_RGB},.4))` }}>
         <div className="absolute left-1/2 -translate-x-1/2" style={{ top: -14, width: 0, height: 0, borderLeft: '11px solid transparent', borderRight: '11px solid transparent', borderTop: `20px solid ${GOLD}`, zIndex: 10, filter: 'drop-shadow(0 3px 4px rgba(0,0,0,.35))' }} />
         {/* Äußerer Ring für mehr Tiefe */}
         <div className="absolute rounded-full" style={{ inset: -4, background: `linear-gradient(135deg, ${GOLD}, #a9781a)`, zIndex: 0 }} />
@@ -2341,7 +2374,7 @@ function WheelWidget({ onWin, compact, prizes }) {
         </button>
       )}
       {result && (
-        <div className="mt-8 w-full rounded-2xl p-6 text-center relative overflow-hidden" style={{ background: (result.code || result.codeError) ? `linear-gradient(160deg, #fdf6e8, #f0e2c2)` : '#fff', boxShadow: '0 12px 28px rgba(21,56,38,.18)', border: (result.code || result.codeError) ? `1.5px solid ${GOLD}` : '1.5px solid #e3d5bd' }}>
+        <div className="mt-8 w-full rounded-2xl p-6 text-center relative overflow-hidden" style={{ background: (result.code || result.codeError) ? `linear-gradient(160deg, #fdf6e8, #f0e2c2)` : '#fff', boxShadow: `0 12px 28px rgba(${GREEN_RGB},.18)`, border: (result.code || result.codeError) ? `1.5px solid ${GOLD}` : '1.5px solid #e3d5bd' }}>
           {result.code ? (
             <>
               <div className="text-4xl mb-2">{prizeEmoji(result.prize)}</div>
@@ -2637,14 +2670,14 @@ function CallNotice({ call, lang }) {
   return (
     <a href={`tel:${call.tel}`} onClick={() => logEvent('call', { from: 'notice' })} className="callnote block mx-4 mt-3 mb-1 rounded-2xl" style={{ textDecoration: 'none' }}>
       <style>{`
-        .callnote { position: relative; overflow: hidden; background: linear-gradient(120deg, #153826, #1f5238); border: 2px solid #ffc738; box-shadow: 0 10px 26px rgba(21,56,38,.35); animation: callNoteIn .5s cubic-bezier(.2,.9,.3,1.2) both; }
+        .callnote { position: relative; overflow: hidden; background: linear-gradient(120deg, ${GREEN}, ${GREEN_2}); border: 2px solid #ffc738; box-shadow: 0 10px 26px rgba(${GREEN_RGB},.35); animation: callNoteIn .5s cubic-bezier(.2,.9,.3,1.2) both; }
         .callnote::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255,199,56,.28) 50%, transparent 65%); background-size: 250% 100%; animation: callShine 3s ease-in-out .8s infinite; pointer-events: none; }
         @keyframes callNoteIn { from { opacity: 0; transform: translateY(-10px) scale(.98); } to { opacity: 1; transform: none; } }
         @keyframes callShine { 0%, 45% { background-position: 150% 0; } 100% { background-position: -100% 0; } }
         @media (prefers-reduced-motion: reduce) { .callnote, .callnote::after { animation: none !important; } }
       `}</style>
       <span className="flex items-center gap-3 px-4 py-3.5">
-        <span className="w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: '#ffc738', color: '#153826', animation: 'callRing 2.6s ease-in-out infinite' }}><Phone size={20} /></span>
+        <span className="w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: '#ffc738', color: GREEN, animation: 'callRing 2.6s ease-in-out infinite' }}><Phone size={20} /></span>
         <span className="min-w-0 flex-1">
           <span className="block text-[12.5px] font-bold" style={{ color: '#ffe6a8' }}>📢 {CALL_NOTICE_T[lang] || CALL_NOTICE_T.de}</span>
           <span className="block font-black text-white leading-tight" style={{ fontSize: 'clamp(22px, 6.4vw, 28px)', letterSpacing: '.01em' }}>{call.display}</span>
@@ -2660,10 +2693,10 @@ function FloatingCall({ call, lang }) {
   return ReactDOM.createPortal(
     <a href={`tel:${call.tel}`} onClick={() => logEvent('call', { from: 'float' })} className="fcall md:hidden" aria-label={`${CALL_SHORT_T[lang] || CALL_SHORT_T.de}: ${call.display}`}>
       <style>{`
-        .fcall { position: fixed; left: 14px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 45; display: flex; align-items: center; gap: 8px; padding: 7px 16px 7px 7px; border-radius: 999px; background: linear-gradient(120deg, #ffc738, #ffb51f); color: #153826; font-weight: 900; font-size: 15px; text-decoration: none; box-shadow: 0 10px 26px rgba(0,0,0,.28), 0 0 0 3px rgba(255,255,255,.7); -webkit-tap-highlight-color: transparent; }
+        .fcall { position: fixed; left: 14px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 45; display: flex; align-items: center; gap: 8px; padding: 7px 16px 7px 7px; border-radius: 999px; background: linear-gradient(120deg, #ffc738, #ffb51f); color: ${GREEN}; font-weight: 900; font-size: 15px; text-decoration: none; box-shadow: 0 10px 26px rgba(0,0,0,.28), 0 0 0 3px rgba(255,255,255,.7); -webkit-tap-highlight-color: transparent; }
         .fcall:active { transform: scale(.95); }
-        .fcall-ico { position: relative; width: 40px; height: 40px; border-radius: 50%; background: #153826; color: #ffc738; display: flex; align-items: center; justify-content: center; animation: callRing 2.6s ease-in-out infinite; }
-        .fcall-ico::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid rgba(21,56,38,.5); animation: callPulse 2s ease-out infinite; }
+        .fcall-ico { position: relative; width: 40px; height: 40px; border-radius: 50%; background: ${GREEN}; color: #ffc738; display: flex; align-items: center; justify-content: center; animation: callRing 2.6s ease-in-out infinite; }
+        .fcall-ico::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid rgba(${GREEN_RGB},.5); animation: callPulse 2s ease-out infinite; }
         @keyframes callPulse { from { transform: scale(.9); opacity: 1; } to { transform: scale(1.35); opacity: 0; } }
         @keyframes callRing { 0%, 70%, 100% { transform: rotate(0); } 74% { transform: rotate(-14deg); } 78% { transform: rotate(12deg); } 82% { transform: rotate(-10deg); } 86% { transform: rotate(8deg); } 90% { transform: rotate(0); } }
         @media (prefers-reduced-motion: reduce) { .fcall-ico, .fcall-ico::before { animation: none !important; } }
@@ -2844,7 +2877,7 @@ function FeatureCard({ icon, title, sub, color, textColor = '#fff', onClick, ind
       onClick={onClick}
       className="feature-card relative overflow-hidden text-left rounded-2xl p-6 flex flex-col gap-3"
       style={{
-        background: color, boxShadow: '0 10px 30px rgba(21,56,38,.14)',
+        background: color, boxShadow: `0 10px 30px rgba(${GREEN_RGB},.14)`,
         animation: `cardIn .6s cubic-bezier(.22,1,.36,1) ${index * 0.12}s both`,
       }}
     >
@@ -2881,7 +2914,7 @@ function Testimonials() {
   }, [reviews.length]);
   return (
     <section className="max-w-7xl mx-auto px-5 lg:px-10 py-12">
-      <div className="rounded-2xl p-8 sm:p-10 text-center" style={{ background: '#fff', boxShadow: '0 10px 30px rgba(21,56,38,.1)' }}>
+      <div className="rounded-2xl p-8 sm:p-10 text-center" style={{ background: '#fff', boxShadow: `0 10px 30px rgba(${GREEN_RGB},.1)` }}>
         <div className="flex items-center justify-center gap-1 mb-3">
           {Array.from({ length: 5 }).map((_, i) => (<Star key={i} size={19} fill={GOLD} color={GOLD} />))}
         </div>
@@ -3850,8 +3883,8 @@ function RobotFace() {
           <rect x="4.5" y="18" width="3" height="7" rx="1.5" fill="#cfd8df" />
           <rect x="32.5" y="18" width="3" height="7" rx="1.5" fill="#cfd8df" />
           <g style={{ transformOrigin: '20px 20px', animation: 'robBlink 4.2s ease-in-out 1s infinite' }}>
-            <circle cx="14.5" cy="20" r="3.4" fill="#153826" />
-            <circle cx="25.5" cy="20" r="3.4" fill="#153826" />
+            <circle cx="14.5" cy="20" r="3.4" fill={GREEN} />
+            <circle cx="25.5" cy="20" r="3.4" fill={GREEN} />
             <circle cx="15.5" cy="19" r="1.1" fill="#fff" />
             <circle cx="26.5" cy="19" r="1.1" fill="#fff" />
           </g>
@@ -4003,9 +4036,9 @@ function AIAssistant() {
         @media (prefers-reduced-motion: reduce) { [style*="typeDot"], [style*="msgBot"], [style*="msgUser"] { animation: none !important; } }
       `}</style>
       {bubble && !open && !bubbleClosed && (
-        <div onClick={openFromBubble} role="button" className="fixed right-5 z-40 max-w-[230px] pl-3.5 pr-8 py-2.5 rounded-2xl text-xs font-black cursor-pointer" style={{ bottom: 92, background: CREAM, color: GREEN, boxShadow: '0 10px 26px rgba(21,56,38,.28)', border: `2px solid ${ORANGE}`, animation: 'modalCardUp .35s ease' }}>
+        <div onClick={openFromBubble} role="button" className="fixed right-5 z-40 max-w-[230px] pl-3.5 pr-8 py-2.5 rounded-2xl text-xs font-black cursor-pointer" style={{ bottom: 92, background: CREAM, color: GREEN, boxShadow: `0 10px 26px rgba(${GREEN_RGB},.28)`, border: `2px solid ${ORANGE}`, animation: 'modalCardUp .35s ease' }}>
           {bubble}
-          <button onClick={closeBubble} aria-label="Close" className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full flex items-center justify-center" style={{ background: 'rgba(21,56,38,.08)' }}><X size={11} color={GREEN} /></button>
+          <button onClick={closeBubble} aria-label="Close" className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full flex items-center justify-center" style={{ background: `rgba(${GREEN_RGB},.08)` }}><X size={11} color={GREEN} /></button>
           <span className="absolute -bottom-2 right-6 w-3.5 h-3.5 rotate-45" style={{ background: CREAM, borderRight: `2px solid ${ORANGE}`, borderBottom: `2px solid ${ORANGE}` }} />
         </div>
       )}
@@ -4019,7 +4052,7 @@ function AIAssistant() {
 
       {open && (
         <div className="fixed bottom-24 right-5 z-40 w-[92vw] max-w-sm rounded-3xl overflow-hidden flex flex-col" style={{ height: '65vh', maxHeight: 520, background: CREAM, boxShadow: '0 20px 50px rgba(0,0,0,.35)' }}>
-          <div className="px-4 py-3 flex items-center gap-2.5 flex-shrink-0" style={{ background: `linear-gradient(135deg, ${GREEN}, #0e2a1c)` }}>
+          <div className="px-4 py-3 flex items-center gap-2.5 flex-shrink-0" style={{ background: `linear-gradient(135deg, ${GREEN}, ${tg('#0e2a1c')})` }}>
             <div className="flex-shrink-0" style={{ width: 44, height: 44, margin: '-6px 0' }}><LottiePlayer src="/animations/welcome.json" size={44} placeholder={<span className="text-lg">🤖</span>} /></div>
             <div className="text-white font-black text-sm">{t('assistantTitle')}</div>
           </div>
@@ -4031,7 +4064,7 @@ function AIAssistant() {
                   className="px-3.5 py-2.5 rounded-2xl text-sm font-medium max-w-[85%] whitespace-pre-wrap flex items-end gap-1.5"
                   style={m.from === 'user'
                     ? { background: GREEN, color: '#fff', borderBottomRightRadius: 4, animation: 'msgUser .28s ease-out both' }
-                    : { background: '#fff', color: GREEN, borderBottomLeftRadius: 4, boxShadow: '0 2px 8px rgba(21,56,38,.08)', animation: 'msgBot .38s cubic-bezier(.2,.8,.2,1) both' }}
+                    : { background: '#fff', color: GREEN, borderBottomLeftRadius: 4, boxShadow: `0 2px 8px rgba(${GREEN_RGB},.08)`, animation: 'msgBot .38s cubic-bezier(.2,.8,.2,1) both' }}
                 >
                   {m.from === 'bot' && m.text === '…' && m.id ? (
                     <span className="inline-flex items-center gap-1 py-1" aria-label="…">
@@ -4166,7 +4199,7 @@ function MoodPicker({ onClose, items }) {
   return ReactDOM.createPortal(
     <div
       className="fixed inset-0 flex items-end sm:items-center justify-center p-0 sm:p-6"
-      style={{ background: 'radial-gradient(circle at 50% 20%, rgba(255,199,56,.1), transparent 55%), rgba(21,56,38,.5)', backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)', zIndex: 150, animation: 'modalBgFade .35s ease' }}
+      style={{ background: `radial-gradient(circle at 50% 20%, rgba(255,199,56,.1), transparent 55%), rgba(${GREEN_RGB},.5)`, backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)', zIndex: 150, animation: 'modalBgFade .35s ease' }}
       onClick={onClose}
     >
       <div
@@ -4176,7 +4209,7 @@ function MoodPicker({ onClose, items }) {
           backdropFilter: 'blur(26px) saturate(1.6)',
           WebkitBackdropFilter: 'blur(26px) saturate(1.6)',
           border: '1px solid rgba(255,255,255,.55)',
-          boxShadow: '0 30px 70px rgba(21,56,38,.35), inset 0 1px 0 rgba(255,255,255,.7), inset 0 0 40px rgba(255,255,255,.15)',
+          boxShadow: `0 30px 70px rgba(${GREEN_RGB},.35), inset 0 1px 0 rgba(255,255,255,.7), inset 0 0 40px rgba(255,255,255,.15)`,
           animation: 'modalCardUp .4s cubic-bezier(.25,.46,.45,.94)',
         }}
         onClick={(e) => e.stopPropagation()}
@@ -4598,7 +4631,7 @@ function WishModal({ lang, t, onClose }) {
     <div className="fixed inset-0 z-[300] flex items-center justify-center p-6" style={{ background: 'rgba(0,0,0,.75)', animation: 'modalBgFade .25s ease' }} onClick={onClose}>
       <div
         className="w-full max-w-sm rounded-3xl p-6"
-        style={{ background: GREEN, border: '1px solid rgba(255,199,56,.25)', boxShadow: '0 30px 70px rgba(21,56,38,.5)', animation: 'modalCardUp .3s cubic-bezier(.25,.46,.45,.94)' }}
+        style={{ background: GREEN, border: '1px solid rgba(255,199,56,.25)', boxShadow: `0 30px 70px rgba(${GREEN_RGB},.5)`, animation: 'modalCardUp .3s cubic-bezier(.25,.46,.45,.94)' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-1">
@@ -4647,7 +4680,7 @@ function TuesdayWheelModal({ t, onClose }) {
     <div className="fixed inset-0 z-[300] flex items-center justify-center p-6" style={{ background: 'rgba(0,0,0,.75)', animation: 'modalBgFade .25s ease' }} onClick={onClose}>
       <div
         className="w-full max-w-sm rounded-3xl p-6 max-h-[90vh] overflow-y-auto"
-        style={{ background: GREEN, border: '1px solid rgba(255,199,56,.25)', boxShadow: '0 30px 70px rgba(21,56,38,.5)', animation: 'modalCardUp .3s cubic-bezier(.25,.46,.45,.94)' }}
+        style={{ background: GREEN, border: '1px solid rgba(255,199,56,.25)', boxShadow: `0 30px 70px rgba(${GREEN_RGB},.5)`, animation: 'modalCardUp .3s cubic-bezier(.25,.46,.45,.94)' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-1">
@@ -4710,7 +4743,7 @@ function LoyaltyModal({ lang, t, onClose }) {
       const ctx = canvas.getContext('2d');
       ctx.fillStyle = '#fdf6e8';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.fillStyle = '#153826';
+      ctx.fillStyle = GREEN;
       for (let r = 0; r < size; r++) {
         for (let c2 = 0; c2 < size; c2++) {
           if (qr.isDark(r, c2)) ctx.fillRect(c2 * scale, r * scale, scale, scale);
@@ -4857,7 +4890,7 @@ function LoyaltyModal({ lang, t, onClose }) {
     <div className="fixed inset-0 z-[300] flex items-center justify-center p-6" style={{ background: 'rgba(0,0,0,.75)', animation: 'modalBgFade .25s ease' }} onClick={onClose}>
       <div
         className="w-full max-w-sm rounded-3xl p-6 max-h-[88vh] overflow-y-auto"
-        style={{ background: GREEN, border: '1px solid rgba(255,199,56,.25)', boxShadow: '0 30px 70px rgba(21,56,38,.5)', animation: 'modalCardUp .3s cubic-bezier(.25,.46,.45,.94)' }}
+        style={{ background: GREEN, border: '1px solid rgba(255,199,56,.25)', boxShadow: `0 30px 70px rgba(${GREEN_RGB},.5)`, animation: 'modalCardUp .3s cubic-bezier(.25,.46,.45,.94)' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-1">
@@ -5248,7 +5281,7 @@ function MemoryMatchGame({ onClose }) {
   return (
     <div className="fixed inset-0 flex items-center justify-center px-5" style={{ zIndex: 1100, background: 'rgba(0,0,0,.7)' }}>
       <div className="w-full max-w-sm rounded-3xl overflow-hidden" style={{ background: CREAM, boxShadow: '0 20px 50px rgba(0,0,0,.4)' }}>
-        <div className="px-5 py-4 flex items-center justify-between" style={{ background: `linear-gradient(135deg, ${GREEN}, #1d4530)` }}>
+        <div className="px-5 py-4 flex items-center justify-between" style={{ background: `linear-gradient(135deg, ${GREEN}, ${tg('#1d4530')})` }}>
           <div className="text-white font-black text-sm">🧠 Kebap-Memory</div>
           <button onClick={onClose} className="w-8 h-8 rounded-full flex items-center justify-center" style={{ background: 'rgba(255,246,234,.15)' }}><X size={15} color="#fff" /></button>
         </div>
@@ -5265,7 +5298,7 @@ function MemoryMatchGame({ onClose }) {
                   onClick={() => flip(card)}
                   className="aspect-square rounded-xl flex items-center justify-center text-2xl transition-all"
                   style={{
-                    background: card.matched ? 'rgba(52,160,101,.15)' : card.flipped ? '#fff' : `linear-gradient(135deg, ${GREEN}, #1d4530)`,
+                    background: card.matched ? 'rgba(52,160,101,.15)' : card.flipped ? '#fff' : `linear-gradient(135deg, ${GREEN}, ${tg('#1d4530')})`,
                     border: card.matched ? '2px solid #34a065' : '1.5px solid #f0e5cf',
                   }}
                 >
@@ -5370,7 +5403,7 @@ const GAMES = {
       ctx.font = '30px sans-serif'; for (const it of s.items) ctx.fillText(it.e, it.x, it.y);
       ctx.font = '56px sans-serif'; ctx.fillText('🥙', s.px, GH - 52);
       ctx.font = 'bold 16px sans-serif'; ctx.fillStyle = '#e0661a'; for (const p of s.pops) { ctx.globalAlpha = Math.max(0, p.a); ctx.fillText(p.txt, p.x, p.y); } ctx.globalAlpha = 1;
-      ctx.fillStyle = '#153826'; ctx.font = 'bold 16px sans-serif'; ctx.textAlign = 'left'; ctx.fillText(`⭐ ${s.score}`, 12, 20);
+      ctx.fillStyle = GREEN; ctx.font = 'bold 16px sans-serif'; ctx.textAlign = 'left'; ctx.fillText(`⭐ ${s.score}`, 12, 20);
       ctx.textAlign = 'center'; ctx.fillText(`⏱ ${Math.max(0, Math.ceil(s.time))}`, GW / 2, 20);
       ctx.textAlign = 'right'; ctx.fillText('❤️'.repeat(Math.max(0, s.lives)), GW - 10, 20);
     },
@@ -5414,7 +5447,7 @@ const GAMES = {
       if (!s.over) rr(s.cur.x, GH - 50 - s.layers.length * 22, s.cur.w, 20, this.COLORS[s.layers.length % this.COLORS.length]);
       for (const f of s.falls) rr(f.x, f.y, f.w, 20, f.col);
       ctx.restore();
-      ctx.fillStyle = '#153826'; ctx.font = 'bold 34px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(s.score), GW / 2, 40);
+      ctx.fillStyle = GREEN; ctx.font = 'bold 34px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(s.score), GW / 2, 40);
       if (s.perfect > 0) { ctx.fillStyle = `rgba(224,102,26,${s.perfect / 0.6})`; ctx.font = 'bold 18px sans-serif'; ctx.fillText('PERFEKT!', GW / 2, 72); }
     },
   },
@@ -5451,7 +5484,7 @@ const GAMES = {
       ctx.fillStyle = '#7cb342'; ctx.fillRect(0, GH - 20, GW, 20);
       ctx.save(); ctx.translate(80, s.y); ctx.rotate(Math.max(-0.5, Math.min(0.9, s.vy / 600)));
       ctx.fillStyle = '#000'; ctx.font = '36px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🥙', 0, 0); ctx.restore();
-      ctx.fillStyle = '#153826'; ctx.font = 'bold 34px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(String(s.score), GW / 2, 44);
+      ctx.fillStyle = GREEN; ctx.font = 'bold 34px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(String(s.score), GW / 2, 44);
       if (!s.started) { ctx.font = 'bold 16px sans-serif'; ctx.fillText('👆 Tap!', GW / 2, GH / 2 + 60); }
     },
   },
@@ -5515,9 +5548,9 @@ function CanvasGame({ id, onClose }) {
   const start = () => { stateRef.current = game.init(); inpRef.current = { x: null, left: false, right: false }; setNewBest(false); setScore(0); setPhase('play'); try { logEvent('game_start', { game: id }); } catch {} };
   const n = daysUntilNextGame();
   return (
-    <div className="fixed inset-0 flex items-center justify-center px-4" style={{ zIndex: 1100, background: 'rgba(10,20,14,.72)' }}>
+    <div className="fixed inset-0 flex items-center justify-center px-4" style={{ zIndex: 1100, background: `rgba(${tgRgb('10,20,14')},.72)` }}>
       <div className="w-full max-w-sm rounded-3xl overflow-hidden" style={{ background: CREAM, boxShadow: '0 20px 50px rgba(0,0,0,.4)', maxHeight: '96dvh' }}>
-        <div className="px-5 py-3.5 flex items-center justify-between" style={{ background: `linear-gradient(135deg, ${GREEN}, #1d4530)` }}>
+        <div className="px-5 py-3.5 flex items-center justify-between" style={{ background: `linear-gradient(135deg, ${GREEN}, ${tg('#1d4530')})` }}>
           <div className="text-white font-black text-sm">{info.icon} {gT(info.name, lang)}</div>
           <div className="flex items-center gap-3">
             <span className="text-[12px] font-bold" style={{ color: GOLD }}>🏆 {best}</span>
@@ -5652,7 +5685,7 @@ function MittagsBanner({ menu, onPhotoClick }) {
             <div className="font-black text-3xl px-4 py-0.5 rounded-full" style={{ background: `linear-gradient(135deg, ${GOLD}, #ffdf8a)`, color: GREEN, boxShadow: '0 4px 12px rgba(0,0,0,.2)' }}>{fmt(9.5)}</div>
             <div className="text-[11px] font-bold" style={{ color: 'rgba(255,255,255,.85)' }}>Montag–Freitag · 11:30–14:00</div>
             {showCountdown && (
-              <div className="text-sm font-black mt-0.5 tabular-nums px-3 py-1 rounded-full" style={{ color: '#153826', background: 'rgba(255,255,255,.92)' }}>
+              <div className="text-sm font-black mt-0.5 tabular-nums px-3 py-1 rounded-full" style={{ color: GREEN, background: 'rgba(255,255,255,.92)' }}>
                 {countdownLabel}
               </div>
             )}
@@ -5683,7 +5716,7 @@ function DailySpecialCard({ item, isLunchWindow, go }) {
   };
 
   return (
-    <div className="daily-card rounded-2xl overflow-hidden flex flex-col" style={{ background: GREEN, boxShadow: '0 10px 30px rgba(21,56,38,.16)' }}>
+    <div className="daily-card rounded-2xl overflow-hidden flex flex-col" style={{ background: GREEN, boxShadow: `0 10px 30px rgba(${GREEN_RGB},.16)` }}>
       <div className="overflow-hidden"><img loading="lazy" decoding="async" src={item.imgSrc} className="daily-card-img w-full h-40 object-cover" /></div>
       <div className="p-5 flex flex-col flex-1">
         <div className="text-white font-black text-lg mb-1">{mx(item.name, lang)}<AllergenTag alg={item.alg} /></div>
@@ -5720,7 +5753,7 @@ function ShowcaseCarousel() {
         .showcase-track { animation: showcaseScroll 55s linear infinite; }
         .showcase-track.paused { animation-play-state: paused; }
         .showcase-card { transition: transform .35s ease, box-shadow .35s ease; }
-        .showcase-card:hover { transform: translateY(-8px) scale(1.03); box-shadow: 0 22px 44px rgba(21,56,38,.28); }
+        .showcase-card:hover { transform: translateY(-8px) scale(1.03); box-shadow: 0 22px 44px rgba(${GREEN_RGB},.28); }
       `}</style>
       <div className="text-center mb-8 px-5">
         <div className="text-xs font-bold tracking-[3px] mb-2" style={{ color: '#e4550a' }}>{t('galleryKitchen')}</div>
@@ -5733,7 +5766,7 @@ function ShowcaseCarousel() {
         onTouchEnd={() => setPaused(false)}
       >
         {loop.map((src, i) => (
-          <div key={i} className="showcase-card flex-shrink-0 rounded-3xl overflow-hidden" style={{ width: 230, height: 300, boxShadow: '0 14px 34px rgba(21,56,38,.18)' }} onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
+          <div key={i} className="showcase-card flex-shrink-0 rounded-3xl overflow-hidden" style={{ width: 230, height: 300, boxShadow: `0 14px 34px rgba(${GREEN_RGB},.18)` }} onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
             <img loading="lazy" decoding="async" src={src} alt="" className="w-full h-full object-cover" />
           </div>
         ))}
@@ -5821,9 +5854,9 @@ function QuizModal({ onClose, onSurprise, go }) {
   }
   const cur = QS[step];
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(10,25,17,.6)', animation: 'modalBgFade .25s ease both' }} onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: `rgba(${tgRgb('10,25,17')},.6)`, animation: 'modalBgFade .25s ease both' }} onClick={onClose}>
       <div className="w-full max-w-sm rounded-3xl p-5 relative" style={{ background: CREAM, boxShadow: '0 24px 60px rgba(0,0,0,.35)' }} onClick={(e) => e.stopPropagation()}>
-        <button onClick={onClose} aria-label="Close" className="absolute top-3 right-3 w-9 h-9 rounded-full flex items-center justify-center" style={{ background: 'rgba(21,56,38,.08)', color: GREEN }}><X size={18} /></button>
+        <button onClick={onClose} aria-label="Close" className="absolute top-3 right-3 w-9 h-9 rounded-full flex items-center justify-center" style={{ background: `rgba(${GREEN_RGB},.08)`, color: GREEN }}><X size={18} /></button>
         <div className="font-black text-lg pr-10" style={{ color: GREEN }}>🤔 {T.title}</div>
         <div className="text-xs font-semibold mb-3" style={{ color: '#8a7c62' }}>{T.sub}</div>
         <div className="h-1.5 rounded-full mb-4" style={{ background: '#e8dcc6' }}>
@@ -5896,7 +5929,7 @@ async function drawStoryImage(photo) {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const ctx = c.getContext('2d');
   const bg = ctx.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, '#1b4a31'); bg.addColorStop(1, '#0e2a1c');
+  bg.addColorStop(0, tg('#1b4a31')); bg.addColorStop(1, tg('#0e2a1c'));
   ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
   const font = (w, px) => `${w} ${px}px 'Segoe UI', 'Helvetica Neue', Arial, sans-serif`;
   const spaced = (txt, y, px, color, gap) => {
@@ -6139,21 +6172,21 @@ function HeroTeaser({ go, lang }) {
     <div className="min-h-[12rem] sm:min-h-[14rem] flex items-center py-3">
       <style>{`
         .hk-card { position: relative; width: 100%; max-width: 440px; text-align: left; border-radius: 24px; padding: 30px 18px 16px; color: #fff6ea; isolation: isolate;
-          background: #10301f; border: 1.5px solid rgba(255,199,56,.55);
+          background: ${tg('#10301f')}; border: 1.5px solid rgba(255,199,56,.55);
           box-shadow: 0 18px 40px rgba(0,0,0,.35), 0 0 0 0 rgba(255,199,56,.5); animation: hkIn .7s cubic-bezier(.2,.9,.25,1.15) both, hkGlow 2.6s ease-in-out 1s infinite; -webkit-tap-highlight-color: transparent; }
         .hk-card:active { transform: scale(.98); }
         .hk-photo { position: absolute; inset: 0; border-radius: 22px; overflow: hidden; z-index: -1; }
         .hk-photo img { position: absolute; right: 0; top: 0; height: 100%; width: 68%; object-fit: cover; animation: hkZoom 9s ease-in-out infinite alternate; transform-origin: 70% 50%; }
-        .hk-photo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #10301f 30%, rgba(16,48,31,.82) 52%, rgba(16,48,31,.15) 80%, rgba(16,48,31,0)), linear-gradient(0deg, rgba(16,48,31,.65), transparent 45%); }
+        .hk-photo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, ${tg('#10301f')} 30%, rgba(${tgRgb('16,48,31')},.82) 52%, rgba(${tgRgb('16,48,31')},.15) 80%, rgba(${tgRgb('16,48,31')},0)), linear-gradient(0deg, rgba(${tgRgb('16,48,31')},.65), transparent 45%); }
         .hk-cheese { position: absolute; left: 0; right: 0; top: 0; height: 18px; border-radius: 24px 24px 0 0; background: linear-gradient(180deg, #ffe08a, #ffc738); }
         .hk-drip { position: absolute; top: 12px; width: 12px; border-radius: 0 0 8px 8px; background: linear-gradient(180deg, #ffc738, #f5b21f); transform-origin: top; animation: hkDrip 2.8s ease-in-out infinite; }
         .hk-badge { display: inline-block; background: #ff6a1a; color: #fff; font-size: 11px; font-weight: 900; letter-spacing: .1em; padding: 3px 10px; border-radius: 999px; box-shadow: 0 4px 12px rgba(255,106,26,.45); animation: hkPop .5s .45s cubic-bezier(.3,1.6,.5,1) both; }
         .hk-word { display: flex; flex-wrap: wrap; margin-top: 6px; font-weight: 900; line-height: 1; letter-spacing: .02em; max-width: 78%; }
         .hk-word span { display: inline-block; background: linear-gradient(180deg, #fff3c4, #ffc738 70%, #e59a12); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 3px 0 rgba(0,0,0,.35)); animation: hkLetter .6s cubic-bezier(.3,1.5,.5,1) both; }
         .hk-sub { margin-top: 6px; max-width: 64%; font-size: 12.5px; font-weight: 600; color: rgba(255,246,234,.85); text-shadow: 0 1px 3px rgba(0,0,0,.5); }
-        .hk-cta { margin-top: 10px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 800; color: #153826; background: #ffc738; padding: 6px 12px; border-radius: 999px; box-shadow: 0 4px 12px rgba(0,0,0,.25); }
+        .hk-cta { margin-top: 10px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 800; color: ${GREEN}; background: #ffc738; padding: 6px 12px; border-radius: 999px; box-shadow: 0 4px 12px rgba(0,0,0,.25); }
         .hk-cta svg { animation: hkArrow 1.4s ease-in-out infinite; }
-        .hk-price { position: absolute; right: 14px; top: -14px; width: 66px; height: 66px; border-radius: 50%; display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 900; font-size: 19px; color: #153826;
+        .hk-price { position: absolute; right: 14px; top: -14px; width: 66px; height: 66px; border-radius: 50%; display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 900; font-size: 19px; color: ${GREEN};
           background: radial-gradient(circle at 35% 30%, #fff1b8, #ffc738 60%, #e9a216); border: 3px solid #fff6ea; box-shadow: 0 8px 20px rgba(0,0,0,.35); animation: hkPrice .6s .7s cubic-bezier(.3,1.6,.5,1) both, hkWiggle 3s 1.6s ease-in-out infinite; }
         .hk-emoji { position: absolute; right: 18px; bottom: 10px; font-size: 34px; animation: hkFloat 3s ease-in-out infinite; }
         @keyframes hkIn { from { opacity: 0; transform: translateY(18px) scale(.96); } to { opacity: 1; transform: none; } }
@@ -6266,7 +6299,7 @@ function ProductSpotlight({ go, cfgKey = 'siteconfig:spotlight', defaults = SPOT
         .kp-play .kp-anim { animation-play-state: running; }
         @media (prefers-reduced-motion: reduce) { .kp-root * { animation: none !important; opacity: 1 !important; } }
       `}</style>
-      <button ref={ref} onClick={open} className={`kp-root relative w-full text-left rounded-[26px] overflow-hidden ${play ? 'kp-play' : ''}`} style={{ background: `radial-gradient(ellipse at 85% 100%, rgba(255,106,26,.32), transparent 55%), linear-gradient(160deg, #1d4a32, ${GREEN} 55%, #0f2a1c)`, boxShadow: '0 16px 40px rgba(21,56,38,.35)', minHeight: 260 }} aria-label={`${item.name} ${priceLabel}`}>
+      <button ref={ref} onClick={open} className={`kp-root relative w-full text-left rounded-[26px] overflow-hidden ${play ? 'kp-play' : ''}`} style={{ background: `radial-gradient(ellipse at 85% 100%, rgba(255,106,26,.32), transparent 55%), linear-gradient(160deg, ${tg('#1d4a32')}, ${GREEN} 55%, ${GREEN_DEEP})`, boxShadow: `0 16px 40px rgba(${GREEN_RGB},.35)`, minHeight: 260 }} aria-label={`${item.name} ${priceLabel}`}>
         <MeltingCheese uid={uid} variant={cfg.style === 'sauce' ? 'sauce' : 'cheese'} />
         {[0, 1, 2].map((i) => (
           <span key={i} className="kp-anim absolute rounded-full pointer-events-none" style={{ right: `${10 + i * 8}%`, top: 150, width: 30, height: 56, background: 'rgba(255,255,255,.2)', filter: 'blur(10px)', zIndex: 2, animation: `kpSteam 3.4s ease-out ${2 + i * 1.1}s infinite` }} />
@@ -6419,7 +6452,7 @@ function DailySpecial({ go }) {
   if (!dayInfo(now).open) {
     return (
       <section id="tagesempfehlung" className="max-w-7xl mx-auto px-5 lg:px-10 py-4">
-        <div className="rounded-2xl p-6 text-center" style={{ background: GREEN, boxShadow: '0 10px 30px rgba(21,56,38,.16)' }}>
+        <div className="rounded-2xl p-6 text-center" style={{ background: GREEN, boxShadow: `0 10px 30px rgba(${GREEN_RGB},.16)` }}>
           <div className="text-2xl mb-1.5">😴</div>
           <div className="text-white font-black text-lg mb-1">{t('closedTodayTitle')}</div>
           <div className="text-sm font-medium" style={{ color: '#d9cdb4' }}>{[dayInfo(now).note, reopenText(lang, now, getOpenStatus(now).nextOpen)].filter(Boolean).join(' · ')}</div>
@@ -6477,10 +6510,10 @@ function useDayPhase() {
   return phase;
 }
 const DAY_PHASE_THEME = {
-  morning: { pageBg: '#fffaf1', heroOverlay: 'linear-gradient(rgba(21,56,38,.42), rgba(21,56,38,.62))', accentGlow: 'none', label: { de: 'Guten Morgen', en: 'Good morning', tr: 'Günaydın', ro: 'Bună dimineața', nl: 'Goedemorgen', sq: 'Mirëmëngjes', ku: 'Beyanî baş', pl: 'Dzień dobry' } },
-  midday: { pageBg: CREAM, heroOverlay: 'linear-gradient(rgba(21,56,38,.55), rgba(21,56,38,.72))', accentGlow: 'none', label: { de: 'Guten Tag', en: 'Hello', tr: 'Merhaba', ro: 'Bună ziua', nl: 'Hallo', sq: 'Mirëdita', ku: 'Rojbaş', pl: 'Dzień dobry' } },
+  morning: { pageBg: '#fffaf1', heroOverlay: `linear-gradient(rgba(${GREEN_RGB},.42), rgba(${GREEN_RGB},.62))`, accentGlow: 'none', label: { de: 'Guten Morgen', en: 'Good morning', tr: 'Günaydın', ro: 'Bună dimineața', nl: 'Goedemorgen', sq: 'Mirëmëngjes', ku: 'Beyanî baş', pl: 'Dzień dobry' } },
+  midday: { pageBg: CREAM, heroOverlay: `linear-gradient(rgba(${GREEN_RGB},.55), rgba(${GREEN_RGB},.72))`, accentGlow: 'none', label: { de: 'Guten Tag', en: 'Hello', tr: 'Merhaba', ro: 'Bună ziua', nl: 'Hallo', sq: 'Mirëdita', ku: 'Rojbaş', pl: 'Dzień dobry' } },
   evening: { pageBg: '#fbeee0', heroOverlay: 'linear-gradient(rgba(74,32,10,.5), rgba(41,18,8,.72))', accentGlow: '0 0 14px rgba(255,138,61,.45)', label: { de: 'Guten Abend', en: 'Good evening', tr: 'İyi akşamlar', ro: 'Bună seara', nl: 'Goedenavond', sq: 'Mirëmbrëma', ku: 'Êvar baş', pl: 'Dobry wieczór' } },
-  night: { pageBg: '#0d1f16', heroOverlay: 'linear-gradient(rgba(6,18,12,.6), rgba(4,12,8,.82))', accentGlow: '0 0 16px rgba(255,199,56,.55)', label: { de: 'Noch hungrig?', en: 'Still hungry?', tr: 'Hâlâ aç mısın?', ro: 'Încă flămând?', nl: 'Nog trek?', sq: 'Ende i uritur?', ku: 'Hîn birçî?', pl: 'Wciąż głodny?' } },
+  night: { pageBg: tg('#0d1f16'), heroOverlay: `linear-gradient(rgba(${tgRgb('6,18,12')},.6), rgba(4,12,8,.82))`, accentGlow: '0 0 16px rgba(255,199,56,.55)', label: { de: 'Noch hungrig?', en: 'Still hungry?', tr: 'Hâlâ aç mısın?', ro: 'Încă flămând?', nl: 'Nog trek?', sq: 'Ende i uritur?', ku: 'Hîn birçî?', pl: 'Wciąż głodny?' } },
 };
 
 /* ============ APP INSTALLIEREN (Karte + Anleitung) ============ */
@@ -6525,7 +6558,7 @@ function AppInstallCard({ onInstall }) {
   const hide = () => { try { localStorage.setItem(INSTALL_DISMISS_KEY, String(Date.now())); } catch {} logEvent('app_install_dismiss'); setHidden(true); };
   return (
     <section className="max-w-7xl mx-auto px-5 lg:px-10 pt-4 md:hidden">
-      <div className="relative flex items-center gap-3 rounded-2xl p-3 pr-2" style={{ background: `linear-gradient(135deg, ${GREEN}, #1f5236)`, boxShadow: '0 10px 26px rgba(21,56,38,.28)' }}>
+      <div className="relative flex items-center gap-3 rounded-2xl p-3 pr-2" style={{ background: `linear-gradient(135deg, ${GREEN}, ${tg('#1f5236')})`, boxShadow: `0 10px 26px rgba(${GREEN_RGB},.28)` }}>
         <img src="/icon-192.png" alt="" width={52} height={52} className="flex-shrink-0 rounded-xl" style={{ background: '#fff', boxShadow: '0 4px 12px rgba(0,0,0,.25)' }} />
         <button onClick={onInstall} className="flex-1 min-w-0 text-left">
           <div className="font-black text-[15px] leading-tight text-white">📲 {it_('cardTitle', lang)}</div>
@@ -6762,7 +6795,7 @@ function HomeView({ go, installPrompt, onInstall, cartCount }) {
   };
 
   return (
-    <div ref={homeRootRef} style={{ background: `${dpTheme.pageBg} repeating-linear-gradient(135deg, rgba(21,56,38,.025) 0 40px, rgba(21,56,38,0) 40px 80px)`, transition: 'background 1.2s ease', fontFamily: "'Segoe UI', Arial, sans-serif", minHeight: '100vh', animation: 'pageFade .7s cubic-bezier(.25,.46,.45,.94)', zoom: textScale }}>
+    <div ref={homeRootRef} style={{ background: `${dpTheme.pageBg} repeating-linear-gradient(135deg, rgba(${GREEN_RGB},.025) 0 40px, rgba(${GREEN_RGB},0) 40px 80px)`, transition: 'background 1.2s ease', fontFamily: "'Segoe UI', Arial, sans-serif", minHeight: '100vh', animation: 'pageFade .7s cubic-bezier(.25,.46,.45,.94)', zoom: textScale }}>
       <style>{`
         @keyframes pageFade { from{ opacity:0;} to{ opacity:1;} }
         .rv { opacity: 0; transform: translateY(28px); transition: opacity .7s ease, transform .75s cubic-bezier(.2,.8,.2,1); }
@@ -6784,17 +6817,17 @@ function HomeView({ go, installPrompt, onInstall, cartCount }) {
         @keyframes goldGlow { 0%,100%{ box-shadow:0 0 0 0 rgba(255,199,56,.45);} 50%{ box-shadow:0 0 14px 4px rgba(255,199,56,.35);} }
         @keyframes liveDot { 0%,100%{ opacity:1; transform:scale(1);} 50%{ opacity:.4; transform:scale(.7);} }
         @keyframes closedBlink { 0%,100%{ opacity:1;} 50%{ opacity:.25;} }
-        @keyframes cartBadgePulse { 0%,100%{ box-shadow:0 4px 14px rgba(21,56,38,.4), 0 0 0 0 rgba(230,90,10,.4);} 50%{ box-shadow:0 4px 14px rgba(21,56,38,.4), 0 0 0 8px rgba(230,90,10,0);} }
+        @keyframes cartBadgePulse { 0%,100%{ box-shadow:0 4px 14px rgba(${GREEN_RGB},.4), 0 0 0 0 rgba(230,90,10,.4);} 50%{ box-shadow:0 4px 14px rgba(${GREEN_RGB},.4), 0 0 0 8px rgba(230,90,10,0);} }
         button, a { transition: transform .18s ease, box-shadow .18s ease, background-color .18s ease, opacity .18s ease; }
         button:active { transform: scale(.97); }
         @keyframes shine { 0%{ background-position:-300px 0;} 100%{ background-position:300px 0;} }
         .feature-card{ transition: transform .3s cubic-bezier(.22,1,.36,1), box-shadow .3s ease; transform-style: preserve-3d; }
-        .feature-card:hover{ transform: perspective(700px) rotateX(4deg) rotateY(-4deg) translateY(-8px) scale(1.02); box-shadow:0 22px 44px rgba(21,56,38,.26); }
+        .feature-card:hover{ transform: perspective(700px) rotateX(4deg) rotateY(-4deg) translateY(-8px) scale(1.02); box-shadow:0 22px 44px rgba(${GREEN_RGB},.26); }
         .feature-card:hover .icon-wobble{ animation: floatY .9s ease-in-out infinite; }
         .feature-card:hover .feature-card-bg{ opacity: .16; transform: scale(1.08); }
         .gallery-img{ transition: transform .4s ease, filter .4s ease; }
         .daily-card{ transition: transform .3s ease, box-shadow .3s ease; }
-        .daily-card:hover{ transform: translateY(-4px); box-shadow: 0 16px 34px rgba(21,56,38,.24); }
+        .daily-card:hover{ transform: translateY(-4px); box-shadow: 0 16px 34px rgba(${GREEN_RGB},.24); }
         .daily-card-img{ transition: transform .5s ease; }
         .daily-card:hover .daily-card-img{ transform: scale(1.06); }
         .combo-card{ transition: transform .3s ease, box-shadow .3s ease; }
@@ -6893,7 +6926,7 @@ function HomeView({ go, installPrompt, onInstall, cartCount }) {
               @keyframes nmBob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
               @media (prefers-reduced-motion: reduce) { .nm-panel, .nm-item, .nm-dim, .nm-ico, .nm-cta::after { animation: none !important; } }
             `}</style>
-            <div className="nm-dim absolute inset-0" onClick={() => setNavOpen(false)} style={{ background: 'rgba(10,24,15,.55)', animation: 'nmFade .25s ease both' }} />
+            <div className="nm-dim absolute inset-0" onClick={() => setNavOpen(false)} style={{ background: `rgba(${tgRgb('10,24,15')},.55)`, animation: 'nmFade .25s ease both' }} />
             <div className="nm-panel absolute top-0 right-0 bottom-0 flex flex-col" style={{ width: 'min(86vw, 360px)', background: CREAM, boxShadow: '-20px 0 50px rgba(0,0,0,.25)', animation: 'nmSlide .32s cubic-bezier(.2,.8,.2,1) both', paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
               <div className="flex items-center justify-between px-5 pt-5 pb-4">
                 <div className="flex items-center gap-2.5">
@@ -6987,7 +7020,7 @@ function HomeView({ go, installPrompt, onInstall, cartCount }) {
       <MittagsBanner menu={HOME_EFFECTIVE_MENU} onPhotoClick={setLightbox} />
       {now.getDay() === 6 && <WeekendComboPromo go={go} top />}
       {dailyBanner && (
-        <div className="mx-4 mt-3 mb-1 rounded-2xl overflow-hidden" style={{ background: GREEN, boxShadow: '0 10px 28px rgba(21,56,38,.3)', border: `1.5px solid ${GOLD}` }}>
+        <div className="mx-4 mt-3 mb-1 rounded-2xl overflow-hidden" style={{ background: GREEN, boxShadow: `0 10px 28px rgba(${GREEN_RGB},.3)`, border: `1.5px solid ${GOLD}` }}>
           {dailyBanner.img && <img loading="lazy" decoding="async" src={dailyBanner.img} alt="" onClick={() => setLightbox(dailyBanner.img)} className="w-full h-40 object-cover cursor-pointer" />}
           <div className="flex items-center gap-2.5 px-4 py-3.5">
             <span className="text-xl flex-shrink-0">📣</span>
@@ -6998,7 +7031,7 @@ function HomeView({ go, installPrompt, onInstall, cartCount }) {
       {showWelcomeBack && (
         <div className="py-2.5 px-5 text-center text-sm font-bold relative" style={{ background: GOLD, color: GREEN }}>
           {t('welcomeBackMsg')}
-          <button onClick={() => setShowWelcomeBack(false)} className="absolute right-4 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center" style={{ background: 'rgba(21,56,38,.12)' }}><X size={13} color={GREEN} /></button>
+          <button onClick={() => setShowWelcomeBack(false)} className="absolute right-4 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center" style={{ background: `rgba(${GREEN_RGB},.12)` }}><X size={13} color={GREEN} /></button>
         </div>
       )}
 
@@ -7036,17 +7069,17 @@ function HomeView({ go, installPrompt, onInstall, cartCount }) {
                   <span className="block text-[12.5px] font-semibold mt-0.5" style={{ color: '#d9cdb4' }}>{CATERING_T.sub[lang] || CATERING_T.sub.de}</span>
                 </span>
                 <ArrowRight size={18} color={GOLD} />
-                {!CATERING_ENABLED && <span style={{ position: 'absolute', top: -9, right: 14, background: '#153826', color: '#ffc738', fontSize: 9.5, fontWeight: 900, letterSpacing: '.12em', padding: '3px 8px', borderRadius: 999, border: '1px solid rgba(255,199,56,.6)' }}>TEST</span>}
+                {!CATERING_ENABLED && <span style={{ position: 'absolute', top: -9, right: 14, background: GREEN, color: '#ffc738', fontSize: 9.5, fontWeight: 900, letterSpacing: '.12em', padding: '3px 8px', borderRadius: 999, border: '1px solid rgba(255,199,56,.6)' }}>TEST</span>}
               </button>
             )}
             {!orderingEnabled() && (
               <div className="flex flex-col gap-3 mb-5 max-w-[440px]">
                 <style>{`
-                  .call-big { position: relative; overflow: hidden; display: flex; align-items: center; gap: 14px; padding: 12px 16px 12px 12px; border-radius: 20px; text-decoration: none; color: #153826; background: linear-gradient(120deg, #ffc738, #ffd95e 50%, #ffb51f); box-shadow: 0 12px 28px rgba(255,180,30,.45), inset 0 1px 0 rgba(255,255,255,.6); -webkit-tap-highlight-color: transparent; transition: transform .1s ease; }
+                  .call-big { position: relative; overflow: hidden; display: flex; align-items: center; gap: 14px; padding: 12px 16px 12px 12px; border-radius: 20px; text-decoration: none; color: ${GREEN}; background: linear-gradient(120deg, #ffc738, #ffd95e 50%, #ffb51f); box-shadow: 0 12px 28px rgba(255,180,30,.45), inset 0 1px 0 rgba(255,255,255,.6); -webkit-tap-highlight-color: transparent; transition: transform .1s ease; }
                   .call-big:active { transform: scale(.97); }
                   .call-big::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.55) 50%, transparent 65%); background-size: 250% 100%; animation: callShine 3.4s ease-in-out 1s infinite; pointer-events: none; }
-                  .call-ico { position: relative; flex: 0 0 auto; width: 50px; height: 50px; border-radius: 50%; background: #153826; color: #ffc738; display: flex; align-items: center; justify-content: center; animation: callRing 2.6s ease-in-out infinite; }
-                  .call-ico::before { content: ''; position: absolute; inset: -5px; border-radius: 50%; border: 2.5px solid rgba(21,56,38,.45); animation: callPulse 2s ease-out infinite; }
+                  .call-ico { position: relative; flex: 0 0 auto; width: 50px; height: 50px; border-radius: 50%; background: ${GREEN}; color: #ffc738; display: flex; align-items: center; justify-content: center; animation: callRing 2.6s ease-in-out infinite; }
+                  .call-ico::before { content: ''; position: absolute; inset: -5px; border-radius: 50%; border: 2.5px solid rgba(${GREEN_RGB},.45); animation: callPulse 2s ease-out infinite; }
                   @keyframes callShine { 0%, 45% { background-position: 150% 0; } 100% { background-position: -100% 0; } }
                   @keyframes callPulse { from { transform: scale(.9); opacity: 1; } to { transform: scale(1.35); opacity: 0; } }
                   @keyframes callRing { 0%, 70%, 100% { transform: rotate(0); } 74% { transform: rotate(-14deg); } 78% { transform: rotate(12deg); } 82% { transform: rotate(-10deg); } 86% { transform: rotate(8deg); } 90% { transform: rotate(0); } }
@@ -7106,8 +7139,8 @@ function HomeView({ go, installPrompt, onInstall, cartCount }) {
             </>); })()}
             <div className="flex justify-between py-2.5 text-sm"><span className="font-semibold" style={{ color: '#7a6a52' }}>{t('heroAddress')}</span><span className="font-bold text-right" style={{ color: GREEN }}>Oyther Straße 37,<br />49377 Vechta</span></div>
             <div className="flex justify-between py-2.5 text-sm gap-3 xl:pl-[64px]" style={{ borderTop: '1px dashed #e3d5bd' }}><span className="font-semibold" style={{ color: '#7a6a52' }}>🅿️</span><span className="font-bold text-right text-xs" style={{ color: GREEN }}>{lang === 'de' ? 'Kostenlose Parkplätze vor der Tür' : lang === 'en' ? 'Free parking outside' : lang === 'tr' ? 'Kapıda ücretsiz otopark' : lang === 'ro' ? 'Parcare gratuită afară' : lang === 'sq' ? 'Parkim falas jashtë' : lang === 'ku' ? 'Parkkirina belaş li derve' : 'Gratis parkeren buiten'}</span></div>
-            <img loading="lazy" decoding="async" src={CALZONE_IMG} className="hidden xl:block absolute rounded-2xl object-cover" style={{ width: 92, height: 92, top: -22, right: -22, border: `4px solid ${CREAM}`, boxShadow: '0 10px 24px rgba(21,56,38,.3)', transform: 'rotate(9deg)' }} />
-            <img loading="lazy" decoding="async" src={PENNE_IMG} className="hidden xl:block absolute rounded-2xl object-cover" style={{ width: 78, height: 78, bottom: -18, left: -18, border: `4px solid ${CREAM}`, boxShadow: '0 10px 24px rgba(21,56,38,.3)', transform: 'rotate(-8deg)' }} />
+            <img loading="lazy" decoding="async" src={CALZONE_IMG} className="hidden xl:block absolute rounded-2xl object-cover" style={{ width: 92, height: 92, top: -22, right: -22, border: `4px solid ${CREAM}`, boxShadow: `0 10px 24px rgba(${GREEN_RGB},.3)`, transform: 'rotate(9deg)' }} />
+            <img loading="lazy" decoding="async" src={PENNE_IMG} className="hidden xl:block absolute rounded-2xl object-cover" style={{ width: 78, height: 78, bottom: -18, left: -18, border: `4px solid ${CREAM}`, boxShadow: `0 10px 24px rgba(${GREEN_RGB},.3)`, transform: 'rotate(-8deg)' }} />
           </div>
         </div>
         <svg viewBox="0 0 1440 60" className="w-full block relative z-10" style={{ marginBottom: -1 }} preserveAspectRatio="none"><path d="M0,32 C240,64 480,0 720,20 C960,40 1200,60 1440,24 L1440,60 L0,60 Z" fill={CREAM} /></svg>
@@ -7157,7 +7190,7 @@ function HomeView({ go, installPrompt, onInstall, cartCount }) {
               const item = findMenuItemById(id);
               if (!item) return null;
               return (
-                <button key={id} onClick={() => go('whatsapp')} className="flex-none px-4 py-2.5 rounded-full text-xs font-bold" style={{ background: '#fff', color: GREEN, border: '1px solid #e3d5bd', boxShadow: '0 4px 12px rgba(21,56,38,.08)' }}>
+                <button key={id} onClick={() => go('whatsapp')} className="flex-none px-4 py-2.5 rounded-full text-xs font-bold" style={{ background: '#fff', color: GREEN, border: '1px solid #e3d5bd', boxShadow: `0 4px 12px rgba(${GREEN_RGB},.08)` }}>
                   ❤️ {mx(item.name, lang)}
                 </button>
               );
@@ -7174,7 +7207,7 @@ function HomeView({ go, installPrompt, onInstall, cartCount }) {
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <FeatureCard index={0} icon="📱" title={t('featWaTitle')} sub={t('featWaSub')} color="#25D366" onClick={() => go('whatsapp')} img={DOENER_SPIESS_IMG} />
           <FeatureCard index={1} icon="🧩" title={t('featBuilderTitle')} sub={t('featBuilderSub')} color={GREEN} onClick={() => go('builder')} img={PIZZA_KAESE_IMG} />
-          <FeatureCard index={2} icon="👥" title={t('featGroupTitle')} sub={t('featGroupSub')} color="#2b5c41" onClick={() => go('group')} img={CALZONE_IMG} />
+          <FeatureCard index={2} icon="👥" title={t('featGroupTitle')} sub={t('featGroupSub')} color={tg('#2b5c41')} onClick={() => go('group')} img={CALZONE_IMG} />
           <FeatureCard index={3} icon="🎲" title={t('surpriseMeBtn')} sub={t('featSurpriseSub')} color={GOLD} textColor={GREEN} onClick={rollSurprise} img={PENNE_IMG} />
         </div>
         {WHEELS_ENABLED && <p className="text-center text-xs font-medium mt-6" style={{ color: '#a4906c' }}>{t('extrasTip')}</p>}
@@ -7184,9 +7217,9 @@ function HomeView({ go, installPrompt, onInstall, cartCount }) {
       {/* GALLERY */}
       <section id="galerie" className="max-w-7xl mx-auto px-5 lg:px-10 py-10">
         <div className="text-xs font-bold tracking-widest mb-4" style={{ color: '#a4906c' }}>{t('galleryTerrace')}</div>
-        <div className="relative rounded-2xl overflow-hidden mb-6" style={{ boxShadow: '0 10px 30px rgba(21,56,38,.16)' }}>
+        <div className="relative rounded-2xl overflow-hidden mb-6" style={{ boxShadow: `0 10px 30px rgba(${GREEN_RGB},.16)` }}>
           <img loading="lazy" decoding="async" src={TERRACE_IMG} className="gallery-img w-full h-56 sm:h-72 lg:h-96 object-cover" />
-          <div className="absolute inset-0 flex items-end" style={{ background: 'linear-gradient(0deg, rgba(21,56,38,.75) 0%, rgba(21,56,38,0) 45%)' }}>
+          <div className="absolute inset-0 flex items-end" style={{ background: `linear-gradient(0deg, rgba(${GREEN_RGB},.75) 0%, rgba(${GREEN_RGB},0) 45%)` }}>
             <div className="p-5 sm:p-7">
               <div className="text-white font-black text-lg sm:text-2xl">{t('galleryTerraceTitle')}</div>
               <div className="text-sm font-medium" style={{ color: '#d9cdb4' }}>{t('galleryTerraceSub')}</div>
@@ -7257,7 +7290,7 @@ function HomeView({ go, installPrompt, onInstall, cartCount }) {
       {!orderingEnabled() && !navOpen && <FloatingCall call={call} lang={lang} />}
 
       {lightbox && (
-        <div onClick={() => setLightbox(null)} className="fixed inset-0 z-[100] flex items-center justify-center p-6" style={{ background: 'rgba(21,56,38,.92)', animation: 'viewFade .25s ease', height: '100dvh' }}>
+        <div onClick={() => setLightbox(null)} className="fixed inset-0 z-[100] flex items-center justify-center p-6" style={{ background: `rgba(${GREEN_RGB},.92)`, animation: 'viewFade .25s ease', height: '100dvh' }}>
           <button onClick={() => setLightbox(null)} className="absolute top-5 right-5 w-10 h-10 rounded-full flex items-center justify-center" style={{ background: 'rgba(255,246,234,.15)' }}>
             <X size={20} color="#fff" />
           </button>
@@ -7308,7 +7341,7 @@ function HomeView({ go, installPrompt, onInstall, cartCount }) {
             </div>
             <ContactMessageForm lang={lang} t={t} />
           </div>
-          <div className="rounded-2xl overflow-hidden" style={{ minHeight: 280, boxShadow: '0 10px 30px rgba(21,56,38,.14)' }}>
+          <div className="rounded-2xl overflow-hidden" style={{ minHeight: 280, boxShadow: `0 10px 30px rgba(${GREEN_RGB},.14)` }}>
             <iframe
               title="Bodrum Kebap Vechta Standort"
               src="https://www.google.com/maps?q=Oyther+Stra%C3%9Fe+37,+49377+Vechta&output=embed"
@@ -7646,7 +7679,7 @@ function WhatsAppOrderView({ back, initialAction, onConsumeAction, cart, setCart
       <div className="flex gap-2.5 overflow-x-auto px-5 pt-3 pb-3">
         {MENU.filter((m) => m.items.length > 0).map((m) => (
           <button key={m.key} onClick={() => setTab(m.key)} className="flex-none px-5 py-2.5 rounded-full text-sm font-bold whitespace-nowrap flex items-center gap-1.5"
-            style={tab === m.key ? { background: `linear-gradient(135deg, ${GREEN}, #1d4530)`, color: GOLD, boxShadow: '0 6px 16px rgba(21,56,38,.3)', border: '1.5px solid transparent' } : { background: '#fff', color: GREEN, border: `1.5px solid #e3d5bd` }}>
+            style={tab === m.key ? { background: `linear-gradient(135deg, ${GREEN}, ${tg('#1d4530')})`, color: GOLD, boxShadow: `0 6px 16px rgba(${GREEN_RGB},.3)`, border: '1.5px solid transparent' } : { background: '#fff', color: GREEN, border: `1.5px solid #e3d5bd` }}>
             <span className="text-base">{CATEGORY_ICONS[m.key]}</span> {catLabel(m.key, lang)}
           </button>
         ))}
@@ -7662,9 +7695,9 @@ function WhatsAppOrderView({ back, initialAction, onConsumeAction, cart, setCart
 
       {CATEGORY_IMAGES[tab] && (
         <div className="px-5 pt-2">
-          <div className="rounded-2xl overflow-hidden relative h-40" style={{ boxShadow: '0 8px 20px rgba(21,56,38,.15)' }}>
+          <div className="rounded-2xl overflow-hidden relative h-40" style={{ boxShadow: `0 8px 20px rgba(${GREEN_RGB},.15)` }}>
             <img loading="lazy" decoding="async" key={catImgIdx} src={CATEGORY_IMAGES[tab][catImgIdx]} className="w-full h-full object-cover" style={{ animation: 'modalBgFade .6s ease' }} alt={catLabel(tab, lang)} />
-            <div className="absolute inset-0 flex items-end p-3" style={{ background: 'linear-gradient(0deg, rgba(21,56,38,.75), rgba(21,56,38,.05))' }}>
+            <div className="absolute inset-0 flex items-end p-3" style={{ background: `linear-gradient(0deg, rgba(${GREEN_RGB},.75), rgba(${GREEN_RGB},.05))` }}>
               <span className="text-white font-black text-lg">{CATEGORY_ICONS[tab]} {catLabel(tab, lang)}</span>
             </div>
           </div>
@@ -7986,7 +8019,7 @@ function WhatsAppOrderView({ back, initialAction, onConsumeAction, cart, setCart
                 {globalNavOpen && (
                   <>
                     <div className="fixed inset-0" style={{ zIndex: 199 }} onClick={() => setGlobalNavOpen(false)} />
-                    <div className="absolute top-10 right-0 w-56 rounded-2xl py-2" style={{ background: GREEN, boxShadow: '0 12px 30px rgba(21,56,38,.4)', zIndex: 200, animation: 'modalCardUp .25s cubic-bezier(.25,.46,.45,.94)' }}>
+                    <div className="absolute top-10 right-0 w-56 rounded-2xl py-2" style={{ background: GREEN, boxShadow: `0 12px 30px rgba(${GREEN_RGB},.4)`, zIndex: 200, animation: 'modalCardUp .25s cubic-bezier(.25,.46,.45,.94)' }}>
                       <button onClick={() => { setGlobalNavOpen(false); setCartOpen(false); go('home'); }} className="w-full text-left px-4 py-3 text-sm font-semibold" style={{ color: '#d9cdb4' }}>{t('backToHomeBtn')}</button>
                       <button onClick={() => { setGlobalNavOpen(false); setCartOpen(false); go('whatsapp'); }} className="w-full text-left px-4 py-3 text-sm font-semibold" style={{ color: '#d9cdb4' }}>{t('navMenu')}</button>
                       <button onClick={() => { setGlobalNavOpen(false); setCartOpen(false); go('group'); }} className="w-full text-left px-4 py-3 text-sm font-semibold" style={{ color: '#d9cdb4' }}>{t('titleGroup')}</button>
@@ -8194,7 +8227,7 @@ function WhatsAppOrderView({ back, initialAction, onConsumeAction, cart, setCart
                 </div>
                 <div className="font-black text-2xl mb-2" style={{ color: GREEN, animation: 'slideUpFade .5s ease .15s both' }}>{t('orderSentTitle')}</div>
                 <p className="text-sm mb-6" style={{ color: '#7c6d55', animation: 'slideUpFade .5s ease .3s both' }}>{t('orderSentSub')}</p>
-                <div className="w-full rounded-2xl p-4 mb-6 text-left" style={{ background: '#fff', boxShadow: '0 8px 24px rgba(21,56,38,.1)', animation: 'slideUpFade .5s ease .38s both' }}>
+                <div className="w-full rounded-2xl p-4 mb-6 text-left" style={{ background: '#fff', boxShadow: `0 8px 24px rgba(${GREEN_RGB},.1)`, animation: 'slideUpFade .5s ease .38s both' }}>
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold" style={{ color: '#a4906c' }}>{totalCount} {t('itemsWord')}</span>
                     <span className="font-black text-lg" style={{ color: GREEN }}>{fmt(totalPrice)}</span>
@@ -8391,21 +8424,21 @@ function DonerBuilderView({ back, go }) {
           <h2 className="font-black text-xl mb-1" style={{ color: GREEN }}>{t('chooseCreationTitle')}</h2>
           <p className="text-sm mb-5" style={{ color: '#7c6d55' }}>{t('chooseCreationSub')}</p>
           <div className="flex flex-col gap-3">
-            <button onClick={() => setKind('doener')} className="rounded-2xl overflow-hidden relative h-28 text-left" style={{ boxShadow: '0 8px 20px rgba(21,56,38,.15)' }}>
+            <button onClick={() => setKind('doener')} className="rounded-2xl overflow-hidden relative h-28 text-left" style={{ boxShadow: `0 8px 20px rgba(${GREEN_RGB},.15)` }}>
               <img loading="lazy" decoding="async" src={DOENER_SPIESS_IMG} className="w-full h-full object-cover" />
-              <div className="absolute inset-0 flex items-center px-5" style={{ background: 'linear-gradient(90deg, rgba(21,56,38,.82), rgba(21,56,38,.25))' }}>
+              <div className="absolute inset-0 flex items-center px-5" style={{ background: `linear-gradient(90deg, rgba(${GREEN_RGB},.82), rgba(${GREEN_RGB},.25))` }}>
                 <span className="text-white font-black text-lg">🥙 {t('buildDoener')}</span>
               </div>
             </button>
-            <button onClick={() => go('whatsapp', { categoryMode: 'pizza' })} className="rounded-2xl overflow-hidden relative h-28 text-left" style={{ boxShadow: '0 8px 20px rgba(21,56,38,.15)' }}>
+            <button onClick={() => go('whatsapp', { categoryMode: 'pizza' })} className="rounded-2xl overflow-hidden relative h-28 text-left" style={{ boxShadow: `0 8px 20px rgba(${GREEN_RGB},.15)` }}>
               <img loading="lazy" decoding="async" src={PIZZA_KAESE_IMG} className="w-full h-full object-cover" />
-              <div className="absolute inset-0 flex items-center px-5" style={{ background: 'linear-gradient(90deg, rgba(21,56,38,.82), rgba(21,56,38,.25))' }}>
+              <div className="absolute inset-0 flex items-center px-5" style={{ background: `linear-gradient(90deg, rgba(${GREEN_RGB},.82), rgba(${GREEN_RGB},.25))` }}>
                 <span className="text-white font-black text-lg">🍕 {t('buildPizza')}</span>
               </div>
             </button>
-            <button onClick={() => setKind('pasta')} className="rounded-2xl overflow-hidden relative h-28 text-left" style={{ boxShadow: '0 8px 20px rgba(21,56,38,.15)' }}>
+            <button onClick={() => setKind('pasta')} className="rounded-2xl overflow-hidden relative h-28 text-left" style={{ boxShadow: `0 8px 20px rgba(${GREEN_RGB},.15)` }}>
               <img loading="lazy" decoding="async" src={PENNE_IMG} className="w-full h-full object-cover" />
-              <div className="absolute inset-0 flex items-center px-5" style={{ background: 'linear-gradient(90deg, rgba(21,56,38,.82), rgba(21,56,38,.25))' }}>
+              <div className="absolute inset-0 flex items-center px-5" style={{ background: `linear-gradient(90deg, rgba(${GREEN_RGB},.82), rgba(${GREEN_RGB},.25))` }}>
                 <span className="text-white font-black text-lg">🍝 {t('buildPasta')}</span>
               </div>
             </button>
@@ -8899,13 +8932,13 @@ function GroupOrderView({ back }) {
             </div>
           )}
           <div className="flex gap-2 overflow-x-auto px-5 pt-2 pb-2">
-            {MENU.filter((m) => m.items.length > 0).map((m) => (<button key={m.key} onClick={() => setTab(m.key)} className="flex-none px-5 py-2.5 rounded-full text-sm font-bold whitespace-nowrap flex items-center gap-1.5" style={tab === m.key ? { background: `linear-gradient(135deg, ${GREEN}, #1d4530)`, color: GOLD, boxShadow: '0 6px 16px rgba(21,56,38,.3)', border: '1.5px solid transparent' } : { background: '#fff', color: GREEN, border: `1.5px solid #e3d5bd` }}><span className="text-base">{CATEGORY_ICONS[m.key]}</span> {catLabel(m.key, lang)}</button>))}
+            {MENU.filter((m) => m.items.length > 0).map((m) => (<button key={m.key} onClick={() => setTab(m.key)} className="flex-none px-5 py-2.5 rounded-full text-sm font-bold whitespace-nowrap flex items-center gap-1.5" style={tab === m.key ? { background: `linear-gradient(135deg, ${GREEN}, ${tg('#1d4530')})`, color: GOLD, boxShadow: `0 6px 16px rgba(${GREEN_RGB},.3)`, border: '1.5px solid transparent' } : { background: '#fff', color: GREEN, border: `1.5px solid #e3d5bd` }}><span className="text-base">{CATEGORY_ICONS[m.key]}</span> {catLabel(m.key, lang)}</button>))}
           </div>
           {CATEGORY_IMAGES[tab] && (
             <div className="px-5 pt-2">
-              <div className="rounded-2xl overflow-hidden relative h-40" style={{ boxShadow: '0 8px 20px rgba(21,56,38,.15)' }}>
+              <div className="rounded-2xl overflow-hidden relative h-40" style={{ boxShadow: `0 8px 20px rgba(${GREEN_RGB},.15)` }}>
                 <img loading="lazy" decoding="async" key={catImgIdx} src={CATEGORY_IMAGES[tab][catImgIdx]} className="w-full h-full object-cover" style={{ animation: 'modalBgFade .6s ease' }} alt={catLabel(tab, lang)} />
-                <div className="absolute inset-0 flex items-end p-3" style={{ background: 'linear-gradient(0deg, rgba(21,56,38,.75), rgba(21,56,38,.05))' }}>
+                <div className="absolute inset-0 flex items-end p-3" style={{ background: `linear-gradient(0deg, rgba(${GREEN_RGB},.75), rgba(${GREEN_RGB},.05))` }}>
                   <span className="text-white font-black text-lg">{CATEGORY_ICONS[tab]} {catLabel(tab, lang)}</span>
                 </div>
               </div>
@@ -9621,7 +9654,7 @@ function OrderTrackView({ back, initialAction, onConsumeAction }) {
           </div>
         )}
         {order && (
-          <div className="bg-white rounded-2xl p-6 text-center" style={{ boxShadow: '0 10px 30px rgba(21,56,38,.1)' }}>
+          <div className="bg-white rounded-2xl p-6 text-center" style={{ boxShadow: `0 10px 30px rgba(${GREEN_RGB},.1)` }}>
             <div className="text-5xl mb-4">{order.status === 'ready' ? '🎉' : '👨‍🍳'}</div>
             <div className="font-black text-xl mb-2" style={{ color: GREEN }}>{order.status === 'ready' ? t('orderStatusReady') : t('orderStatusPreparing')}</div>
             <p className="text-xs font-semibold" style={{ color: '#a4906c' }}>{t('orderCodeLabel')}: {order.code}</p>
@@ -9663,7 +9696,7 @@ function PanelToast() {
   }, []);
   if (!item) return null;
   return (
-    <div key={item.id} className="fixed left-1/2 flex items-center gap-2 pl-1.5 pr-4 py-1.5 rounded-full" style={{ bottom: 92, zIndex: 120, transform: 'translateX(-50%)', background: GREEN, color: '#fff', boxShadow: '0 10px 30px rgba(21,56,38,.35)', animation: 'spToast 2.4s cubic-bezier(.2,.8,.2,1) both' }} role="status">
+    <div key={item.id} className="fixed left-1/2 flex items-center gap-2 pl-1.5 pr-4 py-1.5 rounded-full" style={{ bottom: 92, zIndex: 120, transform: 'translateX(-50%)', background: GREEN, color: '#fff', boxShadow: `0 10px 30px rgba(${GREEN_RGB},.35)`, animation: 'spToast 2.4s cubic-bezier(.2,.8,.2,1) both' }} role="status">
       <LottiePlayer src="/animations/success.json" size={34} placeholder={<span className="text-base">✅</span>} />
       <span className="text-[13px] font-semibold whitespace-nowrap">{item.text}</span>
     </div>
@@ -9682,8 +9715,8 @@ function GateLockFallback({ open }) {
     <svg width="34" height="34" viewBox="0 0 48 48" aria-hidden="true">
       <path d="M16 22V15a8 8 0 0 1 16 0v7" fill="none" stroke="#ffc738" strokeWidth="4.2" strokeLinecap="round" style={{ transformOrigin: '32px 22px', transform: open ? 'translateY(-4px) rotate(28deg)' : 'none', transition: 'transform .35s cubic-bezier(.34,1.5,.64,1)' }} />
       <rect x="10" y="21" width="28" height="21" rx="6" fill="#ffc738" />
-      <circle cx="24" cy="30" r="2.6" fill="#153826" />
-      <rect x="22.8" y="31" width="2.4" height="5" rx="1.2" fill="#153826" />
+      <circle cx="24" cy="30" r="2.6" fill={GREEN} />
+      <rect x="22.8" y="31" width="2.4" height="5" rx="1.2" fill={GREEN} />
     </svg>
   );
 }
@@ -9714,9 +9747,9 @@ function StaffGate({ pin, pinLen, stage, keystroke, onKey, onBack, remember, set
   return ReactDOM.createPortal(
     <div className={`p-root ${leaving ? 'p-leave' : ''} ${stage === 'unlocked' ? 'p-ok' : ''}`} role="dialog" aria-label="Personal-Bereich entsperren">
       <style>{`
-        .p-root { position: fixed; inset: 0; z-index: 600; height: 100dvh; display: flex; flex-direction: column; background: #153826; color: #fff; font-variant-numeric: tabular-nums; -webkit-user-select: none; user-select: none; transition: opacity .22s ease; }
+        .p-root { position: fixed; inset: 0; z-index: 600; height: 100dvh; display: flex; flex-direction: column; background: ${GREEN}; color: #fff; font-variant-numeric: tabular-nums; -webkit-user-select: none; user-select: none; transition: opacity .22s ease; }
         .p-root.p-leave { opacity: 0; }
-        .p-head { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: max(10px, env(safe-area-inset-top)) 16px 18px; background: radial-gradient(120% 90% at 50% 0%, #22573c 0%, #153826 70%); }
+        .p-head { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: max(10px, env(safe-area-inset-top)) 16px 18px; background: radial-gradient(120% 90% at 50% 0%, ${GREEN_3} 0%, ${GREEN} 70%); }
         .p-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 700; padding: 8px 14px 8px 8px; border-radius: 999px; color: #fff; background: rgba(255,255,255,.1); }
         .p-mid { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(8px, 1.6dvh, 14px); }
         .p-lock { width: 64px; height: 64px; border-radius: 20px; display: flex; align-items: center; justify-content: center; background: rgba(255,199,56,.14); border: 1px solid rgba(255,199,56,.35); }
@@ -9729,7 +9762,7 @@ function StaffGate({ pin, pinLen, stage, keystroke, onKey, onBack, remember, set
         .p-dot.on { background: #ffc738; border-color: #ffc738; transform: scale(1.08); }
         .p-dots.bad .p-dot.on { background: #ff6b5e; border-color: #ff6b5e; }
         .p-ok .p-dot { background: #4cd387; border-color: #4cd387; }
-        .p-pad { background: #fbf6ec; color: #153826; border-radius: 26px 26px 0 0; padding: 14px 12px max(12px, env(safe-area-inset-bottom)); box-shadow: 0 -10px 30px rgba(0,0,0,.18); }
+        .p-pad { background: #fbf6ec; color: ${GREEN}; border-radius: 26px 26px 0 0; padding: 14px 12px max(12px, env(safe-area-inset-bottom)); box-shadow: 0 -10px 30px rgba(0,0,0,.18); }
         .p-rem { display: flex; align-items: center; gap: 8px; margin: 0 2px 12px; }
         .p-remlbl { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 800; padding: 8px 12px 8px 8px; border-radius: 12px; background: ${remOn ? '#ffe7d3' : '#f0e8d8'}; color: ${remOn ? '#c2520f' : '#6f6450'}; flex-shrink: 0; }
         .p-box { width: 20px; height: 20px; border-radius: 6px; display: flex; align-items: center; justify-content: center; background: ${remOn ? '#ff6a1a' : '#fff'}; border: 2px solid ${remOn ? '#ff6a1a' : '#cfc3ab'}; color: #fff; }
@@ -9737,7 +9770,7 @@ function StaffGate({ pin, pinLen, stage, keystroke, onKey, onBack, remember, set
         .p-seg button { flex: 1; padding: 7px 0; border-radius: 9px; font-size: 12.5px; font-weight: 800; color: #6f6450; }
         .p-seg button[aria-pressed="true"] { background: #ff6a1a; color: #fff; }
         .p-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-        .p-key { height: clamp(58px, 9dvh, 76px); border-radius: 16px; display: flex; align-items: center; justify-content: center; font-size: clamp(26px, 3.8dvh, 32px); font-weight: 700; color: #153826; background: #fff; border: 1px solid #ebe1cc; box-shadow: 0 2px 0 #e6dac2; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: background .08s; }
+        .p-key { height: clamp(58px, 9dvh, 76px); border-radius: 16px; display: flex; align-items: center; justify-content: center; font-size: clamp(26px, 3.8dvh, 32px); font-weight: 700; color: ${GREEN}; background: #fff; border: 1px solid #ebe1cc; box-shadow: 0 2px 0 #e6dac2; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: background .08s; }
         .p-key:active, .p-key.p-hit { background: #ffd9b8; border-color: #ffbf8a; }
         .p-key.p-fn { background: transparent; border-color: transparent; box-shadow: none; color: #6f6450; font-size: 15px; }
         .p-key.p-fn:active { background: #f0e8d8; }
@@ -9888,7 +9921,7 @@ function HoursEditor() {
             <div className="flex items-center gap-2 mb-2 flex-wrap">
               <span className="text-[12px] font-bold" style={{ color: PANEL_TEXT }}>Gilt ab</span>
               <input type="date" value={s.from} onChange={(e) => upd((n) => { n.schedules[si].from = e.target.value; })} style={inp} />
-              {isActive ? chip('#e3eee7', '#1f5a3a', 'AKTUELL') : isFuture ? chip('#fdf1d8', '#8a5a00', 'GEPLANT') : chip('#eee9df', '#8a8478', 'ÜBERHOLT')}
+              {isActive ? chip('#e3eee7', tg('#1f5a3a'), 'AKTUELL') : isFuture ? chip('#fdf1d8', '#8a5a00', 'GEPLANT') : chip('#eee9df', '#8a8478', 'ÜBERHOLT')}
               <span className="flex-1" />
               {cfg.schedules.length > 1 && (
                 <button onClick={() => upd((n) => { n.schedules.splice(si, 1); })} className="text-[11px] font-bold px-2 py-1 rounded-lg" style={{ color: '#b3261e', background: '#fbeceb' }}>Plan löschen</button>
@@ -9903,7 +9936,7 @@ function HoursEditor() {
                     <button
                       onClick={() => upd((n) => { n.schedules[si].days[d].open = !n.schedules[si].days[d].open; })}
                       className="text-[11px] font-bold px-2.5 py-1.5 rounded-lg flex-shrink-0"
-                      style={x.open ? { background: '#e3eee7', color: '#1f5a3a' } : { background: '#fbeceb', color: '#b3261e' }}
+                      style={x.open ? { background: '#e3eee7', color: tg('#1f5a3a') } : { background: '#fbeceb', color: '#b3261e' }}
                     >{x.open ? '✓ Geöffnet' : '✕ Geschlossen'}</button>
                   </div>
                   {x.open && (
@@ -9938,7 +9971,7 @@ function HoursEditor() {
             </div>
             <div className="flex items-center gap-2 flex-wrap mb-2">
               <button onClick={() => upd((n) => { n.exceptions[ei].closed = true; })} className="text-[11.5px] font-bold px-3 py-1.5 rounded-lg" style={e.closed ? { background: '#fbeceb', color: '#b3261e' } : { background: '#f4f2ed', color: PANEL_MUTED }}>✕ Ganztägig geschlossen</button>
-              <button onClick={() => upd((n) => { n.exceptions[ei].closed = false; })} className="text-[11.5px] font-bold px-3 py-1.5 rounded-lg" style={!e.closed ? { background: '#e3eee7', color: '#1f5a3a' } : { background: '#f4f2ed', color: PANEL_MUTED }}>🕐 Andere Zeiten</button>
+              <button onClick={() => upd((n) => { n.exceptions[ei].closed = false; })} className="text-[11.5px] font-bold px-3 py-1.5 rounded-lg" style={!e.closed ? { background: '#e3eee7', color: tg('#1f5a3a') } : { background: '#f4f2ed', color: PANEL_MUTED }}>🕐 Andere Zeiten</button>
             </div>
             {!e.closed && (
               <div className="flex items-center gap-2 mb-2">
@@ -9959,7 +9992,7 @@ function HoursEditor() {
           <div key={i} className="flex items-center gap-2 px-3 py-1.5 text-[12px]" style={{ borderTop: i ? `1px solid #f0ece3` : 'none' }}>
             <span className="font-semibold" style={{ width: 92, color: PANEL_TEXT }}>{names[d.getDay()].slice(0, 2)}, {fmtDateKey(dateKey(d)).slice(0, 5)}</span>
             {info.open
-              ? <span className="font-semibold" style={{ color: '#1f5a3a' }}>{info.from}–{info.to}{info.kind === 'exception' ? ' · Sondertag' : ''}</span>
+              ? <span className="font-semibold" style={{ color: tg('#1f5a3a') }}>{info.from}–{info.to}{info.kind === 'exception' ? ' · Sondertag' : ''}</span>
               : <span className="font-semibold" style={{ color: '#b3261e' }}>geschlossen</span>}
             {info.note && <span className="truncate" style={{ color: PANEL_MUTED }}>{info.note}</span>}
           </div>
@@ -9967,7 +10000,7 @@ function HoursEditor() {
       </div>
 
       {err && <div className="text-[12px] font-bold mb-2.5 px-3 py-2 rounded-lg" style={{ background: '#fbeceb', color: '#b3261e' }}>{err}</div>}
-      <button onClick={save} disabled={saving || !dirty} className="w-full py-3 rounded-xl font-bold text-sm text-white" style={{ background: dirty ? GREEN : '#a9b5ad', boxShadow: dirty ? '0 6px 16px rgba(21,56,38,.25)' : 'none' }}>
+      <button onClick={save} disabled={saving || !dirty} className="w-full py-3 rounded-xl font-bold text-sm text-white" style={{ background: dirty ? GREEN : '#a9b5ad', boxShadow: dirty ? `0 6px 16px rgba(${GREEN_RGB},.25)` : 'none' }}>
         {saving ? 'Speichert…' : dirty ? 'Speichern' : 'Gespeichert ✓'}
       </button>
       <button onClick={() => { setCfg(JSON.parse(JSON.stringify(DEFAULT_HOURS))); setDirty(true); setErr(''); }} className="w-full mt-2 py-2 text-[11.5px] font-semibold" style={{ color: PANEL_MUTED }}>Standard wiederherstellen (Dienstag ab 01.11.2026 geschlossen)</button>
@@ -10256,8 +10289,8 @@ function AnimatedLock({ open }) {
       />
       <rect x="6.5" y="14.5" width="21" height="16" rx="5" fill="url(#lockBodyGrad2)" style={{ filter: 'drop-shadow(0 2px 2px rgba(0,0,0,.2))' }} />
       <rect x="6.5" y="14.5" width="21" height="6" rx="5" fill="rgba(255,255,255,.9)" />
-      <circle cx="17" cy="21" r="2.1" fill="#153826" opacity="0.6" />
-      <rect x="15.9" y="22.2" width="2.2" height="4" rx="1" fill="#153826" opacity="0.6" />
+      <circle cx="17" cy="21" r="2.1" fill={GREEN} opacity="0.6" />
+      <rect x="15.9" y="22.2" width="2.2" height="4" rx="1" fill={GREEN} opacity="0.6" />
     </svg>
   );
 }
@@ -10272,8 +10305,8 @@ function formatEventTime(ts) {
 function StatsDetailModal({ data, onClose }) {
   if (!data) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center" style={{ background: 'rgba(21,56,38,.55)' }} onClick={onClose}>
-      <div className="w-full max-w-md rounded-t-3xl flex flex-col" style={{ background: '#fff', maxHeight: '75vh', boxShadow: '0 -20px 50px rgba(21,56,38,.3)', animation: 'modalCardUp .3s cubic-bezier(.25,.46,.45,.94)' }} onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center" style={{ background: `rgba(${GREEN_RGB},.55)` }} onClick={onClose}>
+      <div className="w-full max-w-md rounded-t-3xl flex flex-col" style={{ background: '#fff', maxHeight: '75vh', boxShadow: `0 -20px 50px rgba(${GREEN_RGB},.3)`, animation: 'modalCardUp .3s cubic-bezier(.25,.46,.45,.94)' }} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between px-5 pt-5 pb-3 flex-shrink-0" style={{ borderBottom: '1px solid #f0e5cf' }}>
           <div className="font-black text-sm" style={{ color: GREEN }}>{data.title} <span className="font-bold" style={{ color: '#a4906c' }}>({data.items.length})</span></div>
           <button onClick={onClose} className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: '#f0e5cf' }}><X size={15} color={GREEN} /></button>
@@ -11441,7 +11474,7 @@ function StaffPanelView({ back }) {
           <button onClick={tischImportFromMenu} className="inline-block mb-4 px-4 py-2 rounded-full font-bold text-xs" style={{ background: '#e2eee2', color: GREEN, border: `1px solid ${GREEN}` }}>📥 Alle Artikel von der Bestellseite importieren</button>
 
           {tischMenu.categories.length > 0 && (
-            <button onClick={tischStartAdd} className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl font-black text-sm text-white mb-4" style={{ background: `linear-gradient(135deg, ${GREEN}, #1d4a34)`, boxShadow: '0 8px 20px rgba(21,56,38,.25)' }}>
+            <button onClick={tischStartAdd} className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl font-black text-sm text-white mb-4" style={{ background: `linear-gradient(135deg, ${GREEN}, ${tg('#1d4a34')})`, boxShadow: `0 8px 20px rgba(${GREEN_RGB},.25)` }}>
               <span className="text-base">➕</span> Neuer Artikel
             </button>
           )}
@@ -11496,7 +11529,7 @@ function StaffPanelView({ back }) {
                 </div>
                 <div className="flex flex-col gap-2">
                   {catItems.map((item) => (
-                    <div key={item.id} className="bg-white rounded-2xl p-3" style={{ boxShadow: '0 2px 8px rgba(21,56,38,.06)' }}>
+                    <div key={item.id} className="bg-white rounded-2xl p-3" style={{ boxShadow: `0 2px 8px rgba(${GREEN_RGB},.06)` }}>
                       <div className="flex items-center gap-2.5 mb-2.5">
                         {(tischPhotos[item.id] || item.img) ? (
                           <img loading="lazy" decoding="async" src={tischPhotos[item.id] || item.img} alt="" className="w-12 h-12 rounded-xl object-cover flex-shrink-0" />
@@ -11529,8 +11562,8 @@ function StaffPanelView({ back }) {
           })}
 
           {tischFormOpen && (
-            <div className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-8 pb-8 overflow-y-auto" style={{ background: 'rgba(21,56,38,.55)', backdropFilter: 'blur(3px)' }} onClick={tischResetForm}>
-              <div className="w-full max-w-sm rounded-3xl p-5" style={{ background: '#fff', boxShadow: '0 30px 70px rgba(21,56,38,.4)', animation: 'modalCardUp .3s cubic-bezier(.25,.46,.45,.94)' }} onClick={(e) => e.stopPropagation()}>
+            <div className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-8 pb-8 overflow-y-auto" style={{ background: `rgba(${GREEN_RGB},.55)`, backdropFilter: 'blur(3px)' }} onClick={tischResetForm}>
+              <div className="w-full max-w-sm rounded-3xl p-5" style={{ background: '#fff', boxShadow: `0 30px 70px rgba(${GREEN_RGB},.4)`, animation: 'modalCardUp .3s cubic-bezier(.25,.46,.45,.94)' }} onClick={(e) => e.stopPropagation()}>
                 <div className="flex items-center justify-between mb-4">
                   <div className="font-black text-base" style={{ color: GREEN }}>{tischEditingId ? '✏️ Artikel bearbeiten' : '➕ Neuer Artikel'}</div>
                   <button onClick={tischResetForm} className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: '#f0e5cf' }}><X size={15} color={GREEN} /></button>
@@ -11598,7 +11631,7 @@ function StaffPanelView({ back }) {
         />
       )}
       {!ok ? (
-        <div style={{ minHeight: 'calc(100vh - 70px)', background: '#0d2619' }} />
+        <div style={{ minHeight: 'calc(100vh - 70px)', background: tg('#0d2619') }} />
       ) : (
         <div className="staff-panel relative overflow-hidden" style={{ background: PANEL_BG, minHeight: 'calc(100vh - 70px)', paddingBottom: 96, paddingTop: 20 }}>
           <style>{`
@@ -11776,7 +11809,7 @@ function StaffPanelView({ back }) {
                       </div>
                     </div>
                     <div className="flex gap-2">
-                      <button onClick={saveDailyBanner} className="flex-1 py-3 rounded-xl font-bold text-sm text-white" style={{ background: GREEN, boxShadow: '0 6px 16px rgba(21,56,38,.25)' }}>{t('saveBtn')}</button>
+                      <button onClick={saveDailyBanner} className="flex-1 py-3 rounded-xl font-bold text-sm text-white" style={{ background: GREEN, boxShadow: `0 6px 16px rgba(${GREEN_RGB},.25)` }}>{t('saveBtn')}</button>
                       <button onClick={clearDailyBanner} className="px-5 py-3 rounded-xl font-bold text-sm" style={{ background: '#fff', color: CHILI, border: '1.5px solid #f2c9c9' }}>{t('resetBtn')}</button>
                     </div>
                     {dailyBannerMsg && <p className="text-center text-xs font-bold mt-2" style={{ color: '#8a5a1f' }}>{dailyBannerMsg}</p>}
@@ -11794,7 +11827,7 @@ function StaffPanelView({ back }) {
                       <input type="date" value={campaign.endDate} onChange={(e) => setCampaign({ ...campaign, endDate: e.target.value })} className="flex-1 px-3 py-2.5 rounded-xl text-xs font-bold outline-none" style={{ background: '#f7f0e2', color: GREEN }} />
                     </div>
                     <p className="text-[10px] mb-2.5" style={{ color: '#a4906c' }}>Leer lassen = Banner läuft solange "aktiv" angehakt ist, egal welches Datum.</p>
-                    <button onClick={saveCampaign} className="w-full py-3 rounded-xl font-bold text-sm text-white" style={{ background: GREEN, boxShadow: '0 6px 16px rgba(21,56,38,.25)' }}>{t('saveBtn')}</button>
+                    <button onClick={saveCampaign} className="w-full py-3 rounded-xl font-bold text-sm text-white" style={{ background: GREEN, boxShadow: `0 6px 16px rgba(${GREEN_RGB},.25)` }}>{t('saveBtn')}</button>
                     {campaignMsg && <p className="text-center text-xs font-bold mt-2" style={{ color: '#8a5a1f' }}>{campaignMsg}</p>}
                   </SettingsRow>
                   <SettingsRow id="mittagsPhotos" sub="Fotos für das Mittagsangebot" icon="🖼️" title="Mittagsangebot – Seitenfotos" openId={openSettingsId} setOpenId={setOpenSettingsId}>
@@ -11911,7 +11944,7 @@ function StaffPanelView({ back }) {
                       <input value={ratingScore} onChange={(e) => setRatingScore(e.target.value)} placeholder="4.6" className="flex-1 px-3 py-2.5 rounded-xl text-sm font-bold outline-none" style={{ background: '#f7f0e2', color: GREEN }} />
                       <input value={ratingCount} onChange={(e) => setRatingCount(e.target.value)} placeholder="293" className="flex-1 px-3 py-2.5 rounded-xl text-sm font-bold outline-none" style={{ background: '#f7f0e2', color: GREEN }} />
                     </div>
-                    <button onClick={saveRating} className="w-full py-3 rounded-xl font-bold text-sm text-white" style={{ background: GREEN, boxShadow: '0 6px 16px rgba(21,56,38,.25)' }}>{t('saveBtn')}</button>
+                    <button onClick={saveRating} className="w-full py-3 rounded-xl font-bold text-sm text-white" style={{ background: GREEN, boxShadow: `0 6px 16px rgba(${GREEN_RGB},.25)` }}>{t('saveBtn')}</button>
                     {ratingMsg && <p className="text-center text-xs font-bold mt-2" style={{ color: '#8a5a1f' }}>{ratingMsg}</p>}
 
                     <div className="mt-5 pt-4" style={{ borderTop: '1px solid #f0e5cf' }}>
@@ -11941,7 +11974,7 @@ function StaffPanelView({ back }) {
                         </div>
                       ))}
                       {reviewsList.length < 8 && (
-                        <button onClick={addReview} className="w-full py-2.5 rounded-xl font-bold text-xs mb-3" style={{ background: 'rgba(21,56,38,.06)', color: GREEN }}>+ Bewertung hinzufügen</button>
+                        <button onClick={addReview} className="w-full py-2.5 rounded-xl font-bold text-xs mb-3" style={{ background: `rgba(${GREEN_RGB},.06)`, color: GREEN }}>+ Bewertung hinzufügen</button>
                       )}
                       <button onClick={saveReviews} className="w-full py-3 rounded-xl font-bold text-sm text-white" style={{ background: ORANGE, boxShadow: '0 6px 16px rgba(230,90,10,.25)' }}>{t('saveBtn')}</button>
                       {reviewsMsg && <p className="text-center text-xs font-bold mt-2" style={{ color: '#8a5a1f' }}>{reviewsMsg}</p>}
@@ -11956,7 +11989,7 @@ function StaffPanelView({ back }) {
                     <p className="text-[11px] mb-2.5" style={{ color: '#a4906c' }}>Aktueller PIN gilt bis du ihn hier änderst.</p>
                     <input value={newPin} onChange={(e) => setNewPin(e.target.value)} type="password" inputMode="numeric" placeholder="Neuer PIN" className="w-full px-3 py-2.5 rounded-xl text-sm font-bold outline-none mb-2 tracking-[0.2em]" style={{ background: '#f7f0e2', color: GREEN }} />
                     <input value={newPin2} onChange={(e) => setNewPin2(e.target.value)} type="password" inputMode="numeric" placeholder="Neuer PIN wiederholen" className="w-full px-3 py-2.5 rounded-xl text-sm font-bold outline-none mb-2.5 tracking-[0.2em]" style={{ background: '#f7f0e2', color: GREEN }} />
-                    <button onClick={savePin} className="w-full py-3 rounded-xl font-bold text-sm text-white" style={{ background: GREEN, boxShadow: '0 6px 16px rgba(21,56,38,.25)' }}>{t('saveBtn')}</button>
+                    <button onClick={savePin} className="w-full py-3 rounded-xl font-bold text-sm text-white" style={{ background: GREEN, boxShadow: `0 6px 16px rgba(${GREEN_RGB},.25)` }}>{t('saveBtn')}</button>
                     {pinMsg && <p className="text-center text-xs font-bold mt-2" style={{ color: '#8a5a1f' }}>{pinMsg}</p>}
                   </SettingsRow>
                   <SettingsRow id="logoutAll" sub="Alle gemerkten Geräte sofort abmelden" icon="📴" title="Alle Geräte abmelden" openId={openSettingsId} setOpenId={setOpenSettingsId}>
@@ -12035,7 +12068,7 @@ function StaffPanelView({ back }) {
                       <div className="w-full h-px my-2.5" style={{ background: '#e9dcbb' }} />
                       <input value={newOwnerPw} onChange={(e) => setNewOwnerPw(e.target.value)} type="password" placeholder="Neues Passwort" className="w-full px-4 py-2.5 rounded-xl text-sm font-bold outline-none mb-2 text-center" style={{ background: '#fff', color: GREEN, border: '1.5px solid #e3d5bd' }} />
                       <input value={newOwnerPw2} onChange={(e) => setNewOwnerPw2(e.target.value)} type="password" placeholder="Neues Passwort wiederholen" className="w-full px-4 py-2.5 rounded-xl text-sm font-bold outline-none mb-3 text-center" style={{ background: '#fff', color: GREEN, border: '1.5px solid #e3d5bd' }} />
-                      <button onClick={saveOwnerPassword} className="w-full py-3 rounded-xl font-bold text-sm text-white" style={{ background: GREEN, boxShadow: '0 6px 16px rgba(21,56,38,.25)' }}>{t('saveBtn')}</button>
+                      <button onClick={saveOwnerPassword} className="w-full py-3 rounded-xl font-bold text-sm text-white" style={{ background: GREEN, boxShadow: `0 6px 16px rgba(${GREEN_RGB},.25)` }}>{t('saveBtn')}</button>
                       {ownerPwMsg && (
                         <p className="text-center text-xs font-bold mt-3 rounded-lg py-2" style={{ color: ownerPwMsg.startsWith('✓') ? '#2d6a4f' : '#c0392b', background: ownerPwMsg.startsWith('✓') ? 'rgba(45,106,79,.1)' : 'rgba(214,40,40,.08)' }}>
                           {ownerPwMsg}
@@ -12405,7 +12438,7 @@ function StaffPanelView({ back }) {
               <div className="text-[10px] font-bold tracking-[.14em] mb-2" style={{ color: PANEL_MUTED }}>🎟️ STEMPELKARTEN</div>
 
               {loyaltyStats && (
-                <div className="bg-white rounded-2xl p-4 mb-3" style={{ boxShadow: '0 3px 10px rgba(21,56,38,.06)' }}>
+                <div className="bg-white rounded-2xl p-4 mb-3" style={{ boxShadow: `0 3px 10px rgba(${GREEN_RGB},.06)` }}>
                   <div className="grid grid-cols-3 gap-2 mb-3">
                     <div className="rounded-lg p-2.5 text-center" style={{ background: '#f7f0e2' }}>
                       <div className="font-black text-lg" style={{ color: GREEN }}>{loyaltyStats.totalCards}</div>
@@ -12482,7 +12515,7 @@ function StaffPanelView({ back }) {
               )}
 
               {allLoyaltyCards.length > 0 && (
-                <div className="bg-white rounded-2xl p-4 mb-3" style={{ boxShadow: '0 3px 10px rgba(21,56,38,.06)' }}>
+                <div className="bg-white rounded-2xl p-4 mb-3" style={{ boxShadow: `0 3px 10px rgba(${GREEN_RGB},.06)` }}>
                   <button onClick={() => setOpenSettingsId((v) => v === 'allCards' ? null : 'allCards')} className="w-full flex items-center justify-between mb-2">
                     <span className="text-[11px] font-black tracking-widest" style={{ color: '#a4906c' }}>ALLE KARTEN ({allLoyaltyCards.length})</span>
                     <span style={{ color: '#a4906c', transform: openSettingsId === 'allCards' ? 'rotate(180deg)' : 'none', transition: 'transform .2s' }}>▾</span>
@@ -12525,7 +12558,7 @@ function StaffPanelView({ back }) {
                 setLoyaltyStats((prev) => prev ? { ...prev, totalCards: prev.totalCards + 1 } : prev);
               }} />
 
-              <div className="bg-white rounded-2xl p-4" style={{ boxShadow: '0 3px 10px rgba(21,56,38,.06)' }}>
+              <div className="bg-white rounded-2xl p-4" style={{ boxShadow: `0 3px 10px rgba(${GREEN_RGB},.06)` }}>
                 <LoyaltyAdminPanel />
               </div>
             </div>
@@ -12606,7 +12639,7 @@ function StaffPanelView({ back }) {
                   {extraGalleryPhotos.map((src, idx) => (
                     <div key={'custom-' + idx} className="relative rounded-xl overflow-hidden" style={{ aspectRatio: '1' }}>
                       <img loading="lazy" decoding="async" src={src} className="w-full h-full object-cover" />
-                      <button onClick={() => removeGalleryPhoto(idx)} className="absolute top-1 right-1 w-6 h-6 rounded-full flex items-center justify-center" style={{ background: 'rgba(21,56,38,.75)' }}><X size={13} color="#fff" /></button>
+                      <button onClick={() => removeGalleryPhoto(idx)} className="absolute top-1 right-1 w-6 h-6 rounded-full flex items-center justify-center" style={{ background: `rgba(${GREEN_RGB},.75)` }}><X size={13} color="#fff" /></button>
                       <div className="absolute bottom-0 left-0 right-0 px-1.5 py-1 text-[9px] font-bold text-white truncate" style={{ background: 'rgba(0,0,0,.6)' }}>Eigenes Foto</div>
                     </div>
                   ))}
@@ -12666,7 +12699,7 @@ function StaffPanelView({ back }) {
 
 /* ============ LOYALTY (Treuekarte) ============ */
 /* ============ APP ============ */
-const TISCH_CAT_COLORS = ['#e65a0a', '#153826', '#c9962e', '#8a3b2f', '#2f6b4f', '#a44f9e'];
+const TISCH_CAT_COLORS = ['#e65a0a', GREEN, '#c9962e', '#8a3b2f', '#2f6b4f', '#a44f9e'];
 function tischCatColor(key) {
   let h = 0;
   for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
@@ -12687,14 +12720,14 @@ function PizzaToppingCard({ item, color, resolvedImg, lang }) {
   const totalPrice = item.price + toppingsTotal;
 
   return (
-    <div className="tm-card bg-white rounded-3xl p-4" style={{ boxShadow: '0 4px 18px rgba(21,56,38,.08)' }}>
+    <div className="tm-card bg-white rounded-3xl p-4" style={{ boxShadow: `0 4px 18px rgba(${GREEN_RGB},.08)` }}>
       <div className="flex items-center flex-wrap gap-1.5 mb-3">
         {item.number && <span className="inline-flex items-center justify-center min-w-[22px] px-1.5 py-0.5 rounded-md text-[11px] font-black" style={{ background: `${color}18`, color }}>{item.number}</span>}
         <span className="font-black text-[15px]" style={{ color: GREEN }}>{mx(tischText(item.name, 'de'), lang)}</span>
         <AllergenTag alg={item.alg} />
       </div>
 
-      <div className="mx-auto mb-3 rounded-full overflow-hidden" style={{ width: '100%', maxWidth: 220, aspectRatio: '1/1', boxShadow: '0 12px 28px rgba(21,56,38,.28)', border: `4px solid ${GOLD}` }}>
+      <div className="mx-auto mb-3 rounded-full overflow-hidden" style={{ width: '100%', maxWidth: 220, aspectRatio: '1/1', boxShadow: `0 12px 28px rgba(${GREEN_RGB},.28)`, border: `4px solid ${GOLD}` }}>
         {resolvedImg ? <img loading="lazy" decoding="async" src={resolvedImg} alt="" className="w-full h-full object-cover" /> : <div className="w-full h-full" style={{ background: 'radial-gradient(circle, #f3c96b 0%, #e6a13a 55%, #c97f1f 100%)' }} />}
       </div>
 
@@ -12748,7 +12781,7 @@ function KartenWheelView() {
 
   return (
     <div className="min-h-screen w-full flex items-center justify-center p-6" style={{ background: GREEN, fontFamily: "'Segoe UI', Arial, sans-serif" }}>
-      <div className="w-full max-w-sm rounded-3xl p-6" style={{ background: GREEN, border: '1px solid rgba(255,199,56,.25)', boxShadow: '0 30px 70px rgba(21,56,38,.5)' }}>
+      <div className="w-full max-w-sm rounded-3xl p-6" style={{ background: GREEN, border: '1px solid rgba(255,199,56,.25)', boxShadow: `0 30px 70px rgba(${GREEN_RGB},.5)` }}>
         <div className="flex flex-col items-center mb-1">
           <div className="font-black text-lg text-center" style={{ color: GOLD }}>🎡 Glücksrad</div>
           <div className="text-xs font-bold text-center mt-0.5" style={{ color: CREAM }}>Bodrum Kebap Vechta</div>
@@ -13039,12 +13072,12 @@ function ItemDetailSheet({ data, campKind, onClosed }) {
   const pill = { background: GOLD, color: GREEN, boxShadow: '0 2px 6px rgba(255,199,56,.4)' };
   return ReactDOM.createPortal(
     <>
-      <div ref={backRef} onClick={requestClose} className="fixed inset-0" style={{ zIndex: 240, background: 'rgba(10,20,14,.55)', opacity: 0 }} />
+      <div ref={backRef} onClick={requestClose} className="fixed inset-0" style={{ zIndex: 240, background: `rgba(${tgRgb('10,20,14')},.55)`, opacity: 0 }} />
       <div ref={sheetRef} role="dialog" aria-modal="true" aria-label={name} className="fixed bottom-0 left-0 right-0 mx-auto flex flex-col" style={{ zIndex: 250, width: '100%', maxWidth: 520, maxHeight: '92vh', background: CREAM, borderRadius: '24px 24px 0 0', boxShadow: '0 -10px 34px rgba(0,0,0,.22)', transform: 'translateY(105%)' }}>
         <div onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp(false)} onPointerCancel={onUp(false)} className="flex-shrink-0 pt-2.5 pb-2 cursor-grab" style={{ touchAction: 'none' }}>
           <div className="mx-auto rounded-full" style={{ width: 42, height: 5, background: '#d9cdb5' }} />
         </div>
-        <button onClick={requestClose} aria-label="Schließen" className="absolute rounded-full flex items-center justify-center" style={{ top: 12, right: 12, width: 34, height: 34, zIndex: 2, background: 'rgba(21,56,38,.08)', color: GREEN }}>
+        <button onClick={requestClose} aria-label="Schließen" className="absolute rounded-full flex items-center justify-center" style={{ top: 12, right: 12, width: 34, height: 34, zIndex: 2, background: `rgba(${GREEN_RGB},.08)`, color: GREEN }}>
           <X size={17} />
         </button>
         <div className="overflow-y-auto overscroll-contain" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 22px)' }}>
@@ -13191,12 +13224,12 @@ function TischMenuView({ back, initialAction, onConsumeAction }) {
         @keyframes tmBellRing { 0%,100%{ transform:rotate(0deg);} 20%{ transform:rotate(-12deg);} 40%{ transform:rotate(10deg);} 60%{ transform:rotate(-6deg);} 80%{ transform:rotate(4deg);} }
         @keyframes modalCardUp { from{ opacity:0; transform:translateY(40px) scale(.97);} to{ opacity:1; transform:translateY(0) scale(1);} }
         .tm-card { animation: tmFadeUp .55s cubic-bezier(.2,.8,.2,1) both; transition: transform .15s ease, box-shadow .15s ease; }
-        .tm-card:active { transform: scale(.97); box-shadow: 0 1px 6px rgba(21,56,38,.1) !important; }
+        .tm-card:active { transform: scale(.97); box-shadow: 0 1px 6px rgba(${GREEN_RGB},.1) !important; }
         .tm-tab { transition: all .2s ease; }
       `}</style>
 
       {/* Header */}
-      <div className="relative px-5 pt-7 pb-4" style={{ background: `linear-gradient(135deg, ${GREEN}, #0e2a1c)` }}>
+      <div className="relative px-5 pt-7 pb-4" style={{ background: `linear-gradient(135deg, ${GREEN}, ${tg('#0e2a1c')})` }}>
         <div className="absolute -top-8 -right-10 w-40 h-40 rounded-full pointer-events-none" style={{ background: 'radial-gradient(circle, rgba(255,199,56,.18), transparent 70%)' }} />
         <div className="absolute -bottom-10 -left-10 w-32 h-32 rounded-full pointer-events-none" style={{ background: 'radial-gradient(circle, rgba(230,90,10,.18), transparent 70%)' }} />
         <div className="relative flex items-center justify-between gap-3">
@@ -13223,7 +13256,7 @@ function TischMenuView({ back, initialAction, onConsumeAction }) {
               {globalNavOpen && (
                 <>
                   <div className="fixed inset-0" style={{ zIndex: 199 }} onClick={() => setGlobalNavOpen(false)} />
-                  <div className="absolute top-11 right-0 w-56 rounded-2xl py-2" style={{ background: GREEN, boxShadow: '0 12px 30px rgba(21,56,38,.4)', zIndex: 200, animation: 'modalCardUp .25s cubic-bezier(.25,.46,.45,.94)' }}>
+                  <div className="absolute top-11 right-0 w-56 rounded-2xl py-2" style={{ background: GREEN, boxShadow: `0 12px 30px rgba(${GREEN_RGB},.4)`, zIndex: 200, animation: 'modalCardUp .25s cubic-bezier(.25,.46,.45,.94)' }}>
                     <button onClick={() => { setGlobalNavOpen(false); go('home'); }} className="w-full text-left px-4 py-3 text-sm font-semibold" style={{ color: '#d9cdb4' }}>{t('backToHomeBtn')}</button>
                     {isStaffDevice() && <button onClick={() => { setGlobalNavOpen(false); go('staff'); }} className="w-full text-left px-4 py-3 text-sm font-semibold flex items-center gap-2" style={{ color: '#d9cdb4' }}><Lock size={14} /> {t('navStaffArea')}</button>}
                     <a href="https://instagram.com/BodrumKebapVechta" target="_blank" rel="noopener noreferrer" onClick={() => setGlobalNavOpen(false)} className="flex items-center gap-2 px-4 py-3 text-sm font-semibold" style={{ color: '#d9cdb4' }}><Instagram size={15} /> Instagram</a>
@@ -13243,7 +13276,7 @@ function TischMenuView({ back, initialAction, onConsumeAction }) {
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t('quickSearchPh')}
             className="w-full px-4 py-3.5 rounded-2xl text-sm font-bold outline-none"
-            style={{ background: '#fff', color: GREEN, border: `1.5px solid #e9dcc0`, boxShadow: '0 4px 14px rgba(21,56,38,.08)' }}
+            style={{ background: '#fff', color: GREEN, border: `1.5px solid #e9dcc0`, boxShadow: `0 4px 14px rgba(${GREEN_RGB},.08)` }}
           />
           {search && (
             <button onClick={() => setSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center" style={{ background: '#f0e5cf' }}>
@@ -13289,7 +13322,7 @@ function TischMenuView({ back, initialAction, onConsumeAction }) {
                       width: 72, height: 72,
                       background: active ? `linear-gradient(160deg, ${color}22, ${GREEN}14)` : '#fff',
                       border: active ? `2px solid ${GOLD}` : '1.5px solid #e9dcc0',
-                      boxShadow: active ? `0 0 0 4px ${GOLD}22, 0 8px 18px rgba(21,56,38,.14)` : '0 2px 6px rgba(21,56,38,.05)',
+                      boxShadow: active ? `0 0 0 4px ${GOLD}22, 0 8px 18px rgba(${GREEN_RGB},.14)` : `0 2px 6px rgba(${GREEN_RGB},.05)`,
                       transition: 'all .2s ease',
                     }}
                   >
@@ -13309,7 +13342,7 @@ function TischMenuView({ back, initialAction, onConsumeAction }) {
           {/* Item list */}
           <div className="relative px-4 py-5 space-y-3.5">
             <div className="absolute top-10 -left-10 w-40 h-40 rounded-full pointer-events-none" style={{ background: 'radial-gradient(circle, rgba(230,90,10,.10), transparent 70%)', filter: 'blur(2px)' }} />
-            <div className="absolute top-1/2 -right-14 w-48 h-48 rounded-full pointer-events-none" style={{ background: 'radial-gradient(circle, rgba(21,56,38,.08), transparent 70%)', filter: 'blur(2px)' }} />
+            <div className="absolute top-1/2 -right-14 w-48 h-48 rounded-full pointer-events-none" style={{ background: `radial-gradient(circle, rgba(${GREEN_RGB},.08), transparent 70%)`, filter: 'blur(2px)' }} />
             <div className="absolute bottom-10 left-1/3 w-36 h-36 rounded-full pointer-events-none" style={{ background: 'radial-gradient(circle, rgba(255,199,56,.14), transparent 70%)', filter: 'blur(2px)' }} />
             {!search.trim() && /pizza/.test(activeCat || '') && displayedItems.length > 0 && <PizzaCheesePull key={activeCat} />}
             {displayedItems.length === 0 && (
@@ -13341,7 +13374,7 @@ function TischMenuView({ back, initialAction, onConsumeAction }) {
                   onClick={(e) => { if (e.target.closest('button')) return; openDetail(item, resolvedImg, color, e.currentTarget.querySelector('[data-thumb]')); }}
                   onKeyDown={(e) => { if (e.key === 'Enter') openDetail(item, resolvedImg, color, e.currentTarget.querySelector('[data-thumb]')); }}
                   className="tm-card bg-white rounded-2xl p-3.5 flex items-center gap-3.5 cursor-pointer"
-                  style={{ opacity: item.soldOut ? 0.55 : 1, boxShadow: '0 4px 16px rgba(21,56,38,.08)', animationDelay: `${Math.min(idx, 12) * 0.055}s` }}
+                  style={{ opacity: item.soldOut ? 0.55 : 1, boxShadow: `0 4px 16px rgba(${GREEN_RGB},.08)`, animationDelay: `${Math.min(idx, 12) * 0.055}s` }}
                 >
                   {resolvedImg ? (
                     <img data-thumb="1" src={resolvedImg} alt="" loading="lazy" className="w-[68px] h-[68px] rounded-xl object-cover flex-shrink-0" />
@@ -13409,7 +13442,7 @@ function TischMenuView({ back, initialAction, onConsumeAction }) {
       )}
 
       {/* Footer contact info */}
-      <div className="relative px-5 py-8 text-center mt-2" style={{ background: `linear-gradient(135deg, ${GREEN}, #0e2a1c)` }}>
+      <div className="relative px-5 py-8 text-center mt-2" style={{ background: `linear-gradient(135deg, ${GREEN}, ${tg('#0e2a1c')})` }}>
         <div className="absolute -top-6 -left-6 w-28 h-28 rounded-full pointer-events-none" style={{ background: 'radial-gradient(circle, rgba(255,199,56,.15), transparent 70%)' }} />
         <div className="relative flex flex-col items-center gap-1.5">
           <div className="flex items-center gap-1.5 text-white font-bold text-sm"><MapPin size={14} color={GOLD} /> Oyther Straße 37, 49377 Vechta</div>
@@ -13487,9 +13520,9 @@ function NotificationOptInBanner() {
     }).catch(() => setBusy(false));
   };
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-[300] px-4 py-4" style={{ background: needsHomeScreenFirst ? 'transparent' : 'rgba(14,34,23,.97)', backdropFilter: needsHomeScreenFirst ? 'none' : 'blur(6px)', boxShadow: needsHomeScreenFirst ? 'none' : '0 -8px 24px rgba(0,0,0,.3)' }}>
+    <div className="fixed bottom-0 left-0 right-0 z-[300] px-4 py-4" style={{ background: needsHomeScreenFirst ? 'transparent' : `rgba(${tgRgb('14,34,23')},.97)`, backdropFilter: needsHomeScreenFirst ? 'none' : 'blur(6px)', boxShadow: needsHomeScreenFirst ? 'none' : '0 -8px 24px rgba(0,0,0,.3)' }}>
       {needsHomeScreenFirst ? (
-        <div className="max-w-md mx-auto rounded-3xl p-5" style={{ background: `linear-gradient(160deg, ${GREEN}, #0d2418)`, border: `2px solid ${GOLD}`, boxShadow: '0 -10px 40px rgba(0,0,0,.5)' }}>
+        <div className="max-w-md mx-auto rounded-3xl p-5" style={{ background: `linear-gradient(160deg, ${GREEN}, ${tg('#0d2418')})`, border: `2px solid ${GOLD}`, boxShadow: '0 -10px 40px rgba(0,0,0,.5)' }}>
           <div className="flex items-center gap-3 mb-3">
             <div className="w-12 h-12 rounded-full flex items-center justify-center flex-shrink-0 text-2xl" style={{ background: GOLD, animation: 'urgentPulse 1.8s ease-out infinite' }}>🔔</div>
             <div className="font-black text-base" style={{ color: GOLD }}>Verpasse keine Angebote!</div>
@@ -13531,7 +13564,7 @@ function CookieBanner() {
     setVisible(false);
   };
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-[300] px-4 py-4" style={{ background: 'rgba(14,34,23,.97)', backdropFilter: 'blur(6px)', boxShadow: '0 -8px 24px rgba(0,0,0,.3)' }}>
+    <div className="fixed bottom-0 left-0 right-0 z-[300] px-4 py-4" style={{ background: `rgba(${tgRgb('14,34,23')},.97)`, backdropFilter: 'blur(6px)', boxShadow: '0 -8px 24px rgba(0,0,0,.3)' }}>
       <div className="max-w-3xl mx-auto flex flex-col sm:flex-row items-center gap-3">
         <p className="text-xs font-medium flex-1 text-center sm:text-left" style={{ color: '#d9cdb4' }}>
           {t('cookieText')}{' '}
@@ -13644,7 +13677,7 @@ function OpeningLoader() {
     </div>
   );
   return (
-    <div onClick={leave} className="fixed inset-0 flex flex-col items-center justify-center cursor-pointer" style={{ zIndex: 9999, background: `radial-gradient(ellipse at 50% 42%, #22573c 0%, ${GREEN} 55%, #0b1f15 100%)`, transform: leaving ? 'translateY(-100%)' : 'none', transition: 'transform .75s cubic-bezier(.76,0,.24,1)' }} aria-hidden="true">
+    <div onClick={leave} className="fixed inset-0 flex flex-col items-center justify-center cursor-pointer" style={{ zIndex: 9999, background: `radial-gradient(ellipse at 50% 42%, ${GREEN_3} 0%, ${GREEN} 55%, ${tg('#0b1f15')} 100%)`, transform: leaving ? 'translateY(-100%)' : 'none', transition: 'transform .75s cubic-bezier(.76,0,.24,1)' }} aria-hidden="true">
       <style>{`
         @keyframes introRing { from { stroke-dashoffset: 440; } to { stroke-dashoffset: 0; } }
         @keyframes introLogo { 0% { opacity: 0; transform: scale(.82); filter: blur(10px); } 100% { opacity: 1; transform: scale(1); filter: blur(0); } }
@@ -13776,7 +13809,7 @@ function StampSelfView({ token, onHome, onCard }) {
       back({ kind: 'err', text: t('loyaltyOffline') });
     }
   };
-  const box = { background: '#fff', border: '1px solid #efe2c8', boxShadow: '0 8px 24px rgba(21,56,38,.06)' };
+  const box = { background: '#fff', border: '1px solid #efe2c8', boxShadow: `0 8px 24px rgba(${GREEN_RGB},.06)` };
   return (
     <div className="min-h-screen w-full overflow-x-hidden" style={{ background: CREAM, fontFamily: "'Segoe UI', Arial, sans-serif" }}>
       <style>{`
@@ -13901,7 +13934,7 @@ function LoyaltyTrash({ onRestored }) {
   };
   if (!items || items.length === 0) return null;
   return (
-    <div className="bg-white rounded-2xl p-4 mb-3" style={{ boxShadow: '0 3px 10px rgba(21,56,38,.06)' }}>
+    <div className="bg-white rounded-2xl p-4 mb-3" style={{ boxShadow: `0 3px 10px rgba(${GREEN_RGB},.06)` }}>
       <button onClick={() => setOpen((v) => !v)} className="w-full flex items-center justify-between">
         <span className="text-[11px] font-black tracking-widest" style={{ color: '#a4906c' }}>🗑️ PAPIERKORB ({items.length})</span>
         <span style={{ color: '#a4906c', transform: open ? 'rotate(180deg)' : 'none', transition: 'transform .2s' }}>▾</span>
@@ -14181,11 +14214,11 @@ function CateringView({ back, onMenu, onPrivacy }) {
   return (
     <div className="cz-root min-h-screen w-full overflow-x-hidden">
       <style>{`
-        .cz-root { background: #0c2016; font-family: 'Poppins', 'Segoe UI', Arial, sans-serif; color: #153826; }
+        .cz-root { background: ${tg('#0c2016')}; font-family: 'Poppins', 'Segoe UI', Arial, sans-serif; color: ${GREEN}; }
         .cz-serif { font-family: 'Playfair Display', Georgia, 'Times New Roman', serif; font-weight: 700; letter-spacing: -.01em; }
         .cz-hero { position: relative; padding: 18px 22px 74px; overflow: hidden; }
         .cz-hero::before { content: ''; position: absolute; inset: 0; background: url(/doner-spiess.jpg) center 30%/cover; opacity: .34; filter: saturate(1.1); }
-        .cz-hero::after { content: ''; position: absolute; inset: 0; background: radial-gradient(120% 70% at 80% 0%, rgba(255,199,56,.22), transparent 60%), linear-gradient(180deg, rgba(12,32,22,.72) 0%, rgba(12,32,22,.5) 40%, #0c2016 100%); }
+        .cz-hero::after { content: ''; position: absolute; inset: 0; background: radial-gradient(120% 70% at 80% 0%, rgba(255,199,56,.22), transparent 60%), linear-gradient(180deg, rgba(${tgRgb('12,32,22')},.72) 0%, rgba(${tgRgb('12,32,22')},.5) 40%, ${tg('#0c2016')} 100%); }
         .cz-hero > * { position: relative; z-index: 1; }
         .cz-back { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(255,246,234,.12); border: 1px solid rgba(255,246,234,.22); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
         .cz-eyebrow { display: inline-flex; align-items: center; gap: 10px; color: #ffc738; font-size: 11px; font-weight: 700; letter-spacing: .32em; }
@@ -14200,26 +14233,26 @@ function CateringView({ back, onMenu, onPrivacy }) {
         .cz-card { position: relative; z-index: 2; max-width: 560px; margin: -46px auto 0; background: #fffaf2; border-radius: 30px 30px 0 0; padding: 26px 20px 34px; box-shadow: 0 -18px 50px rgba(0,0,0,.35); min-height: 60vh; animation: czUp .55s cubic-bezier(.2,.8,.2,1) both; }
         @media (min-width: 640px) { .cz-card { border-radius: 30px; margin-bottom: 40px; padding: 32px 30px 36px; } }
         @keyframes czUp { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: none; } }
-        .cz-promise { display: flex; align-items: center; gap: 12px; padding: 13px 14px; border-radius: 18px; background: linear-gradient(120deg, #153826, #1f5238); color: #fff6ea; box-shadow: 0 10px 24px rgba(21,56,38,.22); }
+        .cz-promise { display: flex; align-items: center; gap: 12px; padding: 13px 14px; border-radius: 18px; background: linear-gradient(120deg, ${GREEN}, ${GREEN_2}); color: #fff6ea; box-shadow: 0 10px 24px rgba(${GREEN_RGB},.22); }
         .cz-promise i { font-style: normal; flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%; background: #ffc738; display: flex; align-items: center; justify-content: center; font-size: 19px; }
         .cz-promise b { display: block; font-size: 14px; line-height: 1.25; }
         .cz-promise span { display: block; font-size: 11.5px; opacity: .8; margin-top: 2px; }
         .cz-step { padding-top: 24px; margin-top: 24px; border-top: 1px solid #eadfc8; }
-        .cz-num { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-family: 'Playfair Display', Georgia, serif; font-weight: 700; font-size: 16px; color: #153826; background: #ffc738; box-shadow: 0 0 0 5px rgba(255,199,56,.22); }
+        .cz-num { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-family: 'Playfair Display', Georgia, serif; font-weight: 700; font-size: 16px; color: ${GREEN}; background: #ffc738; box-shadow: 0 0 0 5px rgba(255,199,56,.22); }
         .cz-occ { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 9px; }
-        .cz-occ button { display: flex; align-items: center; gap: 9px; padding: 13px 12px; border-radius: 16px; background: #fff; border: 1.5px solid #eadfc8; font-size: 13px; font-weight: 600; color: #153826; text-align: left; transition: transform .15s, border-color .15s, background .15s; }
+        .cz-occ button { display: flex; align-items: center; gap: 9px; padding: 13px 12px; border-radius: 16px; background: #fff; border: 1.5px solid #eadfc8; font-size: 13px; font-weight: 600; color: ${GREEN}; text-align: left; transition: transform .15s, border-color .15s, background .15s; }
         .cz-occ button:active { transform: scale(.97); }
         .cz-occ button span { font-size: 20px; }
-        .cz-occ button.on { background: #153826; border-color: #153826; color: #fff6ea; box-shadow: 0 8px 18px rgba(21,56,38,.25); }
+        .cz-occ button.on { background: ${GREEN}; border-color: ${GREEN}; color: #fff6ea; box-shadow: 0 8px 18px rgba(${GREEN_RGB},.25); }
         .cz-occ button:last-child:nth-child(odd) { grid-column: 1 / -1; }
         .cz-label { display: block; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #9a8a6a; margin-bottom: 6px; }
-        .cz-in { width: 100%; padding: 14px 14px; border-radius: 16px; background: #fff; border: 1.5px solid #eadfc8; color: #153826; font: inherit; font-size: 15px; outline: none; transition: border-color .15s, box-shadow .15s; -webkit-appearance: none; appearance: none; min-height: 50px; }
+        .cz-in { width: 100%; padding: 14px 14px; border-radius: 16px; background: #fff; border: 1.5px solid #eadfc8; color: ${GREEN}; font: inherit; font-size: 15px; outline: none; transition: border-color .15s, box-shadow .15s; -webkit-appearance: none; appearance: none; min-height: 50px; }
         .cz-in:focus { border-color: #ff6a1a; box-shadow: 0 0 0 4px rgba(255,106,26,.14); }
         .cz-in::placeholder { color: #b9ab8e; }
         .cz-people { display: flex; align-items: center; justify-content: space-between; padding: 8px; border-radius: 22px; background: #fff; border: 1.5px solid #eadfc8; }
-        .cz-people button { width: 52px; height: 52px; border-radius: 50%; background: #153826; color: #ffc738; font-size: 26px; font-weight: 500; line-height: 1; display: flex; align-items: center; justify-content: center; transition: transform .12s; }
+        .cz-people button { width: 52px; height: 52px; border-radius: 50%; background: ${GREEN}; color: #ffc738; font-size: 26px; font-weight: 500; line-height: 1; display: flex; align-items: center; justify-content: center; transition: transform .12s; }
         .cz-people button:active { transform: scale(.9); }
-        .cz-people input { width: 110px; text-align: center; background: transparent; border: 0; outline: none; font-family: 'Playfair Display', Georgia, serif; font-weight: 700; font-size: 38px; color: #153826; -moz-appearance: textfield; }
+        .cz-people input { width: 110px; text-align: center; background: transparent; border: 0; outline: none; font-family: 'Playfair Display', Georgia, serif; font-weight: 700; font-size: 38px; color: ${GREEN}; -moz-appearance: textfield; }
         .cz-people input::-webkit-outer-spin-button, .cz-people input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
         .cz-send { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 17px 18px; border-radius: 999px; background: linear-gradient(120deg, #1fb855, #25d366); color: #fff; font-weight: 800; font-size: 16px; box-shadow: 0 14px 30px rgba(37,211,102,.38); transition: transform .12s; }
         .cz-send:active { transform: scale(.98); }
@@ -14400,7 +14433,7 @@ function AnimPreview() {
   const [unlock, setUnlock] = useState(false);
   const again = (n) => setK((x) => ({ ...x, [n]: x[n] + 1 }));
   const box = { background: '#fff6ea', borderRadius: 16, padding: 14, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 };
-  const btn = { padding: '7px 12px', borderRadius: 999, border: 'none', background: '#153826', color: '#fff', fontWeight: 700, fontSize: 12 };
+  const btn = { padding: '7px 12px', borderRadius: 999, border: 'none', background: GREEN, color: '#fff', fontWeight: 700, fontSize: 12 };
   return (
     <div style={{ marginTop: 26 }}>
       <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 10 }}>🎬 Vorschau: Bestellung gesendet</div>
@@ -14408,16 +14441,16 @@ function AnimPreview() {
         <div style={{ width: 120, height: 120, margin: '0 auto 16px' }}>
           <LottiePlayer key={`o${k.order}`} src="/animations/order.json" size={120} placeholder={<span style={{ fontSize: 48 }}>✅</span>} />
         </div>
-        <div style={{ fontWeight: 900, fontSize: 22, color: '#153826', marginBottom: 6 }}>✓ Bestellung gesendet!</div>
+        <div style={{ fontWeight: 900, fontSize: 22, color: GREEN, marginBottom: 6 }}>✓ Bestellung gesendet!</div>
         <div style={{ fontSize: 14, color: '#7c6d55' }}>Vielen Dank! Wir bereiten deine Bestellung vor.</div>
         <button onClick={() => again('order')} style={{ ...btn, marginTop: 16 }}>↻ Nochmal abspielen</button>
       </div>
       <div style={{ fontWeight: 700, fontSize: 16, margin: '22px 0 10px' }}>Alle Animationen</div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
-        <div style={box}><div style={{ width: 90, height: 90, borderRadius: '50%', background: 'linear-gradient(135deg,#ff6a1a,#ff8a3d)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><LottiePlayer key={`r${k.robot}`} src="/animations/robot.json" size={80} loop placeholder={<span>🤖</span>} /></div><span style={{ color: '#153826', fontSize: 12, fontWeight: 700 }}>Assistent-Button</span><button style={btn} onClick={() => again('robot')}>↻</button></div>
-        <div style={box}><div style={{ width: 90, height: 90, borderRadius: '50%', background: '#153826', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><LottiePlayer key={`w${k.welcome}`} src="/animations/welcome.json" size={84} placeholder={<span>👋</span>} /></div><span style={{ color: '#153826', fontSize: 12, fontWeight: 700 }}>Willkommen</span><button style={btn} onClick={() => again('welcome')}>↻</button></div>
-        <div style={box}><div style={{ width: 90, height: 90, borderRadius: '50%', background: '#153826', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}><LottiePlayer key={`p${k.padlock}`} src="/animations/padlock.json" size={130} holdFrame={10} playSegment={unlock ? [10, 24] : undefined} placeholder={<span>🔒</span>} /></div><span style={{ color: '#153826', fontSize: 12, fontWeight: 700 }}>PIN-Schloss</span><button style={btn} onClick={() => { if (unlock) { setUnlock(false); again('padlock'); } else setUnlock(true); }}>{unlock ? '↻ Zurück' : 'Öffnen'}</button></div>
-        <div style={box}><div style={{ width: 90, height: 90, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><LottiePlayer key={`s${k.success}`} src="/animations/success.json" size={90} placeholder={<span>✅</span>} /></div><span style={{ color: '#153826', fontSize: 12, fontWeight: 700 }}>Erfolg / Gespeichert</span><button style={btn} onClick={() => again('success')}>↻</button></div>
+        <div style={box}><div style={{ width: 90, height: 90, borderRadius: '50%', background: 'linear-gradient(135deg,#ff6a1a,#ff8a3d)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><LottiePlayer key={`r${k.robot}`} src="/animations/robot.json" size={80} loop placeholder={<span>🤖</span>} /></div><span style={{ color: GREEN, fontSize: 12, fontWeight: 700 }}>Assistent-Button</span><button style={btn} onClick={() => again('robot')}>↻</button></div>
+        <div style={box}><div style={{ width: 90, height: 90, borderRadius: '50%', background: GREEN, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><LottiePlayer key={`w${k.welcome}`} src="/animations/welcome.json" size={84} placeholder={<span>👋</span>} /></div><span style={{ color: GREEN, fontSize: 12, fontWeight: 700 }}>Willkommen</span><button style={btn} onClick={() => again('welcome')}>↻</button></div>
+        <div style={box}><div style={{ width: 90, height: 90, borderRadius: '50%', background: GREEN, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}><LottiePlayer key={`p${k.padlock}`} src="/animations/padlock.json" size={130} holdFrame={10} playSegment={unlock ? [10, 24] : undefined} placeholder={<span>🔒</span>} /></div><span style={{ color: GREEN, fontSize: 12, fontWeight: 700 }}>PIN-Schloss</span><button style={btn} onClick={() => { if (unlock) { setUnlock(false); again('padlock'); } else setUnlock(true); }}>{unlock ? '↻ Zurück' : 'Öffnen'}</button></div>
+        <div style={box}><div style={{ width: 90, height: 90, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><LottiePlayer key={`s${k.success}`} src="/animations/success.json" size={90} placeholder={<span>✅</span>} /></div><span style={{ color: GREEN, fontSize: 12, fontWeight: 700 }}>Erfolg / Gespeichert</span><button style={btn} onClick={() => again('success')}>↻</button></div>
       </div>
     </div>
   );
@@ -14466,11 +14499,11 @@ function LottieDiag() {
     window.location.replace('/');
   };
   return (
-    <div style={{ minHeight: '100vh', background: '#0f1a14', color: '#e8efe9', padding: 20, fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 13, lineHeight: 1.5 }}>
+    <div style={{ minHeight: '100vh', background: tg('#0f1a14'), color: '#e8efe9', padding: 20, fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 13, lineHeight: 1.5 }}>
       <div style={{ fontWeight: 700, fontSize: 17, marginBottom: 12 }}>🔧 Animations-Diagnose</div>
       <div ref={boxRef} style={{ width: 150, height: 150, background: '#fff6ea', borderRadius: 16, marginBottom: 14 }} />
       {rows.map((r, i) => <div key={i} style={{ marginBottom: 6, color: r.ok ? '#bfe8c9' : '#ff9a9a' }}>{r.ok ? '✅' : '❌'} {r.text}</div>)}
-      <button onClick={reset} style={{ marginTop: 16, padding: '10px 14px', borderRadius: 10, background: '#ffc738', color: '#153826', fontWeight: 700, border: 'none' }}>Cache & Service Worker zurücksetzen</button>
+      <button onClick={reset} style={{ marginTop: 16, padding: '10px 14px', borderRadius: 10, background: '#ffc738', color: GREEN, fontWeight: 700, border: 'none' }}>Cache & Service Worker zurücksetzen</button>
       <AnimPreview />
       <div style={{ marginTop: 14 }}><a href="/" style={{ color: '#ffc738' }}>← Zur Website</a></div>
     </div>
