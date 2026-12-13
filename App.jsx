@@ -3680,7 +3680,8 @@ function getAssistantReply(qRaw, lang) {
   // Empfehlungs- UND Aktionsfragen zuerst: läuft gerade eine Aktion, wird
   // die empfohlen, damit Kunden die Angebote tatsächlich mitbekommen.
   const asksCampaign = has('angebot', 'aktion', 'rabatt', 'kampanya', 'indirim', 'fırsat', 'deal', 'discount', 'special offer', 'promo', 'ofert', 'aanbied', 'korting', 'zniżk', 'promocj', 'pêşniyar', 'zbritj');
-  const asksRecommend = has('öner', 'empfehl', 'empfiehl', 'ne yesem', 'was soll ich', 'recommend', 'suggest', 'vorschlag', 'polec', 'tipp');
+  // 'öner' (TR: empfehlen) steckt auch in "Döner" → Döner-Fragen nicht als Empfehlungsfrage werten
+  const asksRecommend = /(^|[^d])öner/.test(q) || has('empfehl', 'empfiehl', 'ne yesem', 'was soll ich', 'recommend', 'suggest', 'vorschlag', 'polec', 'tipp');
   if (asksCampaign || asksRecommend) {
     const camp = activeCampaignReply(lang);
     if (camp) return camp;
