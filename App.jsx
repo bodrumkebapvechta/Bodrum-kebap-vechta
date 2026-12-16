@@ -9705,27 +9705,25 @@ function PanelToast() {
 }
 
 
-// ── Personal-Login ───────────────────────────────────────────────────────────
-// Neu (Nov 2026): dunkelgrüner Kopf mit Schloss, Titel und PIN-Punkten, unten
-// ein helles Tastenfeld mit großen rechteckigen Tasten über die volle Breite.
-// Tasten reagieren schon beim Berühren (pointerdown) statt erst beim Loslassen,
-// keine Schrumpf-Animation auf der Taste und keine Lücken zwischen den Feldern —
-// dadurch geht beim schnellen Tippen keine Ziffer mehr verloren.
+// ── Personal-Login „Kepenk" ──────────────────────────────────────────────────
+// Der Rollladen vor dem Laden: oben das Leuchtschild, in der Mitte das
+// Schloss mit LED-Punkten, unten das Tastenfeld. Richtiger PIN → der Rollladen
+// fährt nach oben und gibt den Personal-Bereich frei. Falscher PIN → er rüttelt.
+// Tasten lösen beim Berühren aus (pointerdown), PIN wird über eine Ref geführt.
 function GateLockFallback({ open }) {
   return (
-    <svg width="34" height="34" viewBox="0 0 48 48" aria-hidden="true">
-      <path d="M16 22V15a8 8 0 0 1 16 0v7" fill="none" stroke="#ffc738" strokeWidth="4.2" strokeLinecap="round" style={{ transformOrigin: '32px 22px', transform: open ? 'translateY(-4px) rotate(28deg)' : 'none', transition: 'transform .35s cubic-bezier(.34,1.5,.64,1)' }} />
-      <rect x="10" y="21" width="28" height="21" rx="6" fill="#ffc738" />
-      <circle cx="24" cy="30" r="2.6" fill={GREEN} />
-      <rect x="22.8" y="31" width="2.4" height="5" rx="1.2" fill={GREEN} />
+    <svg width="26" height="26" viewBox="0 0 48 48" aria-hidden="true">
+      <path d="M16 22V15a8 8 0 0 1 16 0v7" fill="none" stroke="currentColor" strokeWidth="4.4" strokeLinecap="round" style={{ transformOrigin: '32px 22px', transform: open ? 'translateY(-4px) rotate(28deg)' : 'none', transition: 'transform .3s cubic-bezier(.34,1.5,.64,1)' }} />
+      <rect x="10" y="21" width="28" height="21" rx="5" fill="currentColor" />
     </svg>
   );
 }
 function StaffGate({ pin, pinLen, stage, keystroke, onKey, onBack, remember, setRemember, disabled, leaving, onExited, errorText }) {
   const doneRef = useRef(false);
+  const reduce = useMemo(() => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } }, []);
   useEffect(() => {
     if (!leaving) { doneRef.current = false; return undefined; }
-    const t = setTimeout(() => { if (!doneRef.current) { doneRef.current = true; onExited(); } }, 260);
+    const t = setTimeout(() => { if (!doneRef.current) { doneRef.current = true; onExited(); } }, reduce ? 120 : 560);
     return () => clearTimeout(t);
   }, [leaving]);
   useEffect(() => {
@@ -9735,86 +9733,128 @@ function StaffGate({ pin, pinLen, stage, keystroke, onKey, onBack, remember, set
   }, []);
   const REMEMBER_OPTS = [{ id: '10m', label: '10 Min' }, { id: '1h', label: '1 Std' }, { id: 'today', label: 'Heute' }];
   const remOn = !!remember;
-  const status = stage === 'wrong' ? (errorText || 'Falscher PIN') : stage === 'unlocked' ? 'Willkommen' : pin.length >= pinLen ? 'Prüfe…' : 'PIN eingeben';
-  // Sofort beim Berühren auslösen. Klick ohne Zeiger (Tastatur: Enter/Leertaste)
-  // hat detail === 0 und wird separat angenommen, Touch-Klicks danach ignoriert.
+  const status = stage === 'wrong' ? (errorText || 'Falscher PIN') : stage === 'unlocked' ? 'Offen' : pin.length >= pinLen ? 'Prüfe …' : 'PIN eingeben';
   const down = (k) => (e) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
     onKey(k);
   };
   const kbd = (k) => (e) => { if (e.detail === 0) onKey(k); };
+  const clearAll = (e) => { e.preventDefault(); for (let i = 0; i < pinLen; i++) onKey('del'); };
 
   return ReactDOM.createPortal(
-    <div className={`p-root ${leaving ? 'p-leave' : ''} ${stage === 'unlocked' ? 'p-ok' : ''}`} role="dialog" aria-label="Personal-Bereich entsperren">
+    <div className={`kp${leaving ? ' kp-up' : ''}${stage === 'wrong' ? ' kp-bad' : ''}${stage === 'unlocked' ? ' kp-ok' : ''}`} role="dialog" aria-label="Personal-Bereich entsperren">
       <style>{`
-        .p-root { position: fixed; inset: 0; z-index: 600; height: 100dvh; display: flex; flex-direction: column; background: ${GREEN}; color: #fff; font-variant-numeric: tabular-nums; -webkit-user-select: none; user-select: none; transition: opacity .22s ease; }
-        .p-root.p-leave { opacity: 0; }
-        .p-head { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: max(10px, env(safe-area-inset-top)) 16px 18px; background: radial-gradient(120% 90% at 50% 0%, ${GREEN_3} 0%, ${GREEN} 70%); }
-        .p-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 700; padding: 8px 14px 8px 8px; border-radius: 999px; color: #fff; background: rgba(255,255,255,.1); }
-        .p-mid { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(8px, 1.6dvh, 14px); }
-        .p-lock { width: 64px; height: 64px; border-radius: 20px; display: flex; align-items: center; justify-content: center; background: rgba(255,199,56,.14); border: 1px solid rgba(255,199,56,.35); }
-        .p-wrongshake { animation: pShake .42s ease; }
-        @keyframes pShake { 0%,100% { transform: translateX(0); } 20% { transform: translateX(-10px); } 40% { transform: translateX(9px); } 60% { transform: translateX(-6px); } 80% { transform: translateX(3px); } }
-        .p-title { font-size: 22px; font-weight: 900; letter-spacing: -.01em; }
-        .p-status { font-size: 14px; font-weight: 600; min-height: 20px; text-align: center; padding: 0 12px; color: ${stage === 'wrong' ? '#ff9b8f' : stage === 'unlocked' ? '#7be0a5' : 'rgba(255,255,255,.65)'}; }
-        .p-dots { display: flex; gap: 16px; padding: 6px 0; }
-        .p-dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255,255,255,.45); transition: background .12s, border-color .12s, transform .12s; }
-        .p-dot.on { background: #ffc738; border-color: #ffc738; transform: scale(1.08); }
-        .p-dots.bad .p-dot.on { background: #ff6b5e; border-color: #ff6b5e; }
-        .p-ok .p-dot { background: #4cd387; border-color: #4cd387; }
-        .p-pad { background: #fbf6ec; color: ${GREEN}; border-radius: 26px 26px 0 0; padding: 14px 12px max(12px, env(safe-area-inset-bottom)); box-shadow: 0 -10px 30px rgba(0,0,0,.18); }
-        .p-rem { display: flex; align-items: center; gap: 8px; margin: 0 2px 12px; }
-        .p-remlbl { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 800; padding: 8px 12px 8px 8px; border-radius: 12px; background: ${remOn ? '#ffe7d3' : '#f0e8d8'}; color: ${remOn ? '#c2520f' : '#6f6450'}; flex-shrink: 0; }
-        .p-box { width: 20px; height: 20px; border-radius: 6px; display: flex; align-items: center; justify-content: center; background: ${remOn ? '#ff6a1a' : '#fff'}; border: 2px solid ${remOn ? '#ff6a1a' : '#cfc3ab'}; color: #fff; }
-        .p-seg { flex: 1; display: flex; gap: 4px; padding: 3px; border-radius: 12px; background: #f0e8d8; opacity: ${remOn ? 1 : 0}; pointer-events: ${remOn ? 'auto' : 'none'}; transition: opacity .18s; }
-        .p-seg button { flex: 1; padding: 7px 0; border-radius: 9px; font-size: 12.5px; font-weight: 800; color: #6f6450; }
-        .p-seg button[aria-pressed="true"] { background: #ff6a1a; color: #fff; }
-        .p-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-        .p-key { height: clamp(58px, 9dvh, 76px); border-radius: 16px; display: flex; align-items: center; justify-content: center; font-size: clamp(26px, 3.8dvh, 32px); font-weight: 700; color: ${GREEN}; background: #fff; border: 1px solid #ebe1cc; box-shadow: 0 2px 0 #e6dac2; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: background .08s; }
-        .p-key:active, .p-key.p-hit { background: #ffd9b8; border-color: #ffbf8a; }
-        .p-key.p-fn { background: transparent; border-color: transparent; box-shadow: none; color: #6f6450; font-size: 15px; }
-        .p-key.p-fn:active { background: #f0e8d8; }
-        .p-key:disabled { opacity: .5; }
-        .p-back:focus-visible, .p-key:focus-visible, .p-remlbl:focus-visible, .p-seg button:focus-visible { outline: 3px solid #ff6a1a; outline-offset: 2px; }
-        @media (prefers-reduced-motion: reduce) { .p-root, .p-root * { animation: none !important; transition: none !important; } }
+        @font-face { font-family: 'BK Anton'; src: url('/fonts/anton.woff') format('woff'); font-weight: 400; font-display: swap; }
+        @font-face { font-family: 'BK Fira'; src: url('/fonts/fira-500.woff') format('woff'); font-weight: 500; font-display: swap; }
+        @font-face { font-family: 'BK Fira'; src: url('/fonts/fira-700.woff') format('woff'); font-weight: 700; font-display: swap; }
+        .kp {
+          --slat: #183f2b; --slat-hi: #2a5a40; --slat-lo: #0c2418; --led: #ffb21a; --ok: #3ee08a; --bad: #ff5544;
+          position: fixed; inset: 0; z-index: 600; height: 100dvh; display: flex; flex-direction: column;
+          color: #fff; font-family: 'BK Fira', system-ui, sans-serif; font-variant-numeric: tabular-nums;
+          -webkit-user-select: none; user-select: none; touch-action: manipulation;
+          background:
+            linear-gradient(180deg, rgba(0,0,0,.35), rgba(0,0,0,0) 22%, rgba(0,0,0,0) 70%, rgba(0,0,0,.45)),
+            repeating-linear-gradient(180deg, var(--slat-hi) 0 2px, var(--slat) 2px 19px, var(--slat-lo) 19px 22px, #0a1d13 22px 24px);
+          transition: transform .55s cubic-bezier(.6,0,.25,1);
+          will-change: transform;
+        }
+        .kp::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 18px; background: linear-gradient(180deg, #3a4b41, #1b2620); border-top: 2px solid #5d6f64; pointer-events: none; }
+        .kp.kp-up { transform: translateY(-104%); }
+        .kp.kp-bad { animation: kpRattle .38s linear; }
+        @keyframes kpRattle { 0%,100% { transform: translate(0,0); } 15% { transform: translate(-6px,2px); } 30% { transform: translate(5px,-2px); } 45% { transform: translate(-4px,1px); } 60% { transform: translate(3px,-1px); } 80% { transform: translate(-1px,0); } }
+
+        .kp-top { padding: max(10px, env(safe-area-inset-top)) 14px 0; }
+        .kp-back { display: inline-flex; align-items: center; gap: 4px; font: 500 15px 'BK Fira', sans-serif; color: #fff; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.25); border-radius: 999px; padding: 7px 14px 7px 8px; }
+
+        /* Leuchtschild */
+        .kp-sign { margin: 12px auto 0; width: min(92%, 420px); border-radius: 10px; padding: 12px 16px; display: flex; align-items: center; gap: 12px;
+          background: linear-gradient(180deg, #fffdf6, #f3eedf); color: #153826; border: 4px solid #0b1a12;
+          box-shadow: 0 0 0 1px rgba(255,255,255,.06), 0 10px 40px rgba(255,220,140,.28), 0 0 80px rgba(255,210,120,.18); }
+        .kp-sign img { width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0; }
+        .kp-sign b { display: block; font-family: 'BK Anton', Impact, sans-serif; font-weight: 400; font-size: 28px; line-height: 1; letter-spacing: .01em; }
+        .kp-sign span { display: block; font-size: 14px; font-weight: 700; color: #c2520f; margin-top: 3px; }
+
+        /* Schloss */
+        .kp-mid { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 10px 16px; }
+        .kp-plate { width: min(100%, 360px); border-radius: 14px; padding: 16px 18px 14px; text-align: center;
+          background: linear-gradient(180deg, #2c3833, #1c2622); border: 1px solid #4b5a52; box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 14px 30px rgba(0,0,0,.45); }
+        .kp-lock { display: inline-flex; color: #c9d3cd; }
+        .kp-ok .kp-lock { color: var(--ok); }
+        .kp-bad .kp-lock { color: var(--bad); }
+        .kp-status { font-size: 16px; font-weight: 700; margin: 6px 0 12px; min-height: 22px; color: #e3e9e5; }
+        .kp-bad .kp-status { color: #ffb3aa; }
+        .kp-ok .kp-status { color: var(--ok); }
+        .kp-leds { display: flex; justify-content: center; gap: 14px; }
+        .kp-led { width: 15px; height: 15px; border-radius: 50%; background: #0e1612; box-shadow: inset 0 1px 2px rgba(0,0,0,.8), 0 0 0 1.5px #56665d; transition: background .1s, box-shadow .1s; }
+        .kp-led.on { background: var(--led); box-shadow: 0 0 10px 2px rgba(255,178,26,.65), 0 0 0 1.5px #ffd27a; }
+        .kp-bad .kp-led.on { background: var(--bad); box-shadow: 0 0 10px 2px rgba(255,85,68,.6), 0 0 0 1.5px #ff9a8f; }
+        .kp-ok .kp-led { background: var(--ok); box-shadow: 0 0 10px 2px rgba(62,224,138,.6), 0 0 0 1.5px #a6f3c8; }
+
+        /* Tastenfeld */
+        .kp-pad { padding: 0 12px calc(26px + env(safe-area-inset-bottom)); }
+        .kp-rem { display: flex; align-items: center; gap: 8px; margin: 0 auto 10px; max-width: 440px; }
+        .kp-remlbl { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; font: 700 14px 'BK Fira', sans-serif; color: #fff; background: rgba(0,0,0,.4); border: 1px solid rgba(255,255,255,.2); border-radius: 10px; padding: 8px 12px 8px 9px; }
+        .kp-box { width: 19px; height: 19px; border-radius: 5px; display: flex; align-items: center; justify-content: center; border: 2px solid ${'#9fb0a6'}; }
+        .kp-remlbl[aria-checked="true"] .kp-box { background: var(--led); border-color: var(--led); color: #1b1407; }
+        .kp-seg { flex: 1; display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: rgba(0,0,0,.4); border: 1px solid rgba(255,255,255,.2); }
+        .kp-seg button { flex: 1; padding: 6px 0; border-radius: 7px; font: 700 13px 'BK Fira', sans-serif; color: #dfe6e2; }
+        .kp-seg button[aria-pressed="true"] { background: var(--led); color: #1b1407; }
+        .kp-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 440px; margin: 0 auto; }
+        .kp-key { height: clamp(58px, 8.6dvh, 74px); border-radius: 12px; display: flex; align-items: center; justify-content: center;
+          font-family: 'BK Anton', Impact, sans-serif; font-size: clamp(30px, 4.4dvh, 38px); color: #12301f;
+          background: linear-gradient(180deg, #f6f7f3, #dfe3dc); border: 1px solid #0b1a12; box-shadow: inset 0 1px 0 #fff, 0 3px 0 #0b1a12;
+          -webkit-tap-highlight-color: transparent; }
+        .kp-key:active { background: var(--led); box-shadow: inset 0 1px 0 #ffe2a3, 0 1px 0 #0b1a12; transform: translateY(2px); }
+        .kp-key.kp-fn { font-family: 'BK Fira', sans-serif; font-size: 15px; font-weight: 700; color: #fff; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.22); box-shadow: none; }
+        .kp-key.kp-fn:active { background: rgba(0,0,0,.55); transform: none; }
+        .kp-key:disabled { opacity: .55; }
+        .kp :focus-visible { outline: 3px solid var(--led); outline-offset: 2px; }
+        @media (prefers-reduced-motion: reduce) { .kp { transition: opacity .12s; } .kp.kp-up { transform: none; opacity: 0; } .kp.kp-bad { animation: none; } }
       `}</style>
-      <div className="p-head">
-        <button className="p-back" onClick={onBack} disabled={disabled}>
+
+      <div className="kp-top">
+        <button className="kp-back" onClick={onBack} disabled={disabled}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6" /></svg>
           Website
         </button>
-        <div className="p-mid">
-          <div className={`p-lock ${stage === 'wrong' ? 'p-wrongshake' : ''}`}><GateLockFallback open={stage === 'unlocked'} /></div>
-          <div className="p-title">Personal-Bereich</div>
-          <div className="p-status" aria-live="polite">{status}</div>
-          <div className={`p-dots ${stage === 'wrong' ? 'bad p-wrongshake' : ''}`} aria-hidden="true">
-            {Array.from({ length: pinLen }).map((_, i) => <span key={i} className={`p-dot ${i < pin.length ? 'on' : ''}`} />)}
+        <div className="kp-sign">
+          <img src={LOGO_ICON} alt="" />
+          <div><b>Bodrum Kebap</b><span>Personal-Bereich</span></div>
+        </div>
+      </div>
+
+      <div className="kp-mid">
+        <div className="kp-plate">
+          <span className="kp-lock"><GateLockFallback open={stage === 'unlocked'} /></span>
+          <div className="kp-status" aria-live="polite">{status}</div>
+          <div className="kp-leds" aria-hidden="true">
+            {Array.from({ length: pinLen }).map((_, i) => <span key={i} className={`kp-led${i < pin.length ? ' on' : ''}`} />)}
           </div>
         </div>
       </div>
-      <div className="p-pad">
-        <div className="p-rem">
-          <button className="p-remlbl" role="switch" aria-checked={remOn} onClick={() => setRemember(remOn ? null : '1h')} disabled={disabled}>
-            <span className="p-box" aria-hidden="true">{remOn && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 5 5 9-10" /></svg>}</span>
+
+      <div className="kp-pad">
+        <div className="kp-rem">
+          <button className="kp-remlbl" role="switch" aria-checked={remOn} onClick={() => setRemember(remOn ? null : '1h')} disabled={disabled}>
+            <span className="kp-box" aria-hidden="true">{remOn && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 5 5 9-10" /></svg>}</span>
             Angemeldet bleiben
           </button>
-          <div className="p-seg" role="group" aria-label="Wie lange angemeldet bleiben">
-            {REMEMBER_OPTS.map((o) => (
-              <button key={o.id} aria-pressed={remember === o.id} onClick={() => setRemember(o.id)} disabled={disabled} tabIndex={remOn ? 0 : -1}>{o.label}</button>
-            ))}
-          </div>
+          {remOn && (
+            <div className="kp-seg" role="group" aria-label="Wie lange angemeldet bleiben">
+              {REMEMBER_OPTS.map((o) => <button key={o.id} aria-pressed={remember === o.id} onClick={() => setRemember(o.id)} disabled={disabled}>{o.label}</button>)}
+            </div>
+          )}
         </div>
-        <div className="p-keys">
+        <div className="kp-keys">
           {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clr', '0', 'del'].map((k) => {
-            if (k === 'clr') return <button key={k} className="p-key p-fn" onPointerDown={(e) => { e.preventDefault(); for (let i = 0; i < pinLen; i++) onKey('del'); }} disabled={disabled || !pin.length} aria-label="Alles löschen" style={!pin.length ? { visibility: 'hidden' } : undefined}>Löschen</button>;
-            return (
-              <button key={k} className={`p-key ${k === 'del' ? 'p-fn' : ''}`} onPointerDown={down(k)} onClick={kbd(k)} disabled={disabled || (k === 'del' && !pin.length)} aria-label={k === 'del' ? 'Letzte Ziffer löschen' : k} style={k === 'del' && !pin.length ? { visibility: 'hidden' } : undefined}>
-                {k === 'del' ? (
-                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7z" /><path d="m12.5 9.5 5 5m0-5-5 5" /></svg>
-                ) : k}
+            if (k === 'clr') return <button key={k} className="kp-key kp-fn" onPointerDown={clearAll} disabled={disabled || !pin.length} aria-label="Alles löschen" style={!pin.length ? { visibility: 'hidden' } : undefined}>Löschen</button>;
+            if (k === 'del') return (
+              <button key={k} className="kp-key kp-fn" onPointerDown={down(k)} onClick={kbd(k)} disabled={disabled || !pin.length} aria-label="Letzte Ziffer löschen" style={!pin.length ? { visibility: 'hidden' } : undefined}>
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7z" /><path d="m12.5 9.5 5 5m0-5-5 5" /></svg>
               </button>
             );
+            return <button key={k} className="kp-key" onPointerDown={down(k)} onClick={kbd(k)} disabled={disabled} aria-label={k}>{k}</button>;
           })}
         </div>
       </div>
