@@ -14511,6 +14511,326 @@ function LottieDiag() {
   );
 }
 
+// ── Startseite „Neu" (Testphase) ─────────────────────────────────────────────
+// Eigenständiger Entwurf: Bild vom Drehspieß als Aufmacher, darunter „Die Tafel"
+// wie die beleuchtete Menütafel über der Theke (echte Menünummern und Preise
+// aus der Speisekarte). Einschalten mit ?tasarim=yeni, ausschalten ?tasarim=alt.
+const HOME_V2 = (() => {
+  try {
+    const p = new URLSearchParams(window.location.search).get('tasarim');
+    if (p === 'yeni') localStorage.setItem('bk_home_v2', '1');
+    else if (p === 'alt') localStorage.removeItem('bk_home_v2');
+    return localStorage.getItem('bk_home_v2') === '1';
+  } catch { return false; }
+})();
+const H2_BOARD = [
+  { name: 'Kebap Teller', nr: '13', price: 12, img: '/doener-teller.jpg', cat: 'kebap', pos: '50% 50%' },
+  { name: 'Türkische Pizza Kebap (Lahmacun)', short: 'Lahmacun Kebap', nr: '11', price: 10, img: '/lahmacun.jpg', cat: 'kebap', pos: '50% 60%' },
+  { name: 'Kebap überbacken', nr: '131', price: 11, img: '/food-g4.jpg', cat: 'ueberbacken', pos: '50% 50%' },
+  { name: 'Falafel Teller (7 Stück)', short: 'Falafel Teller', nr: '19', price: 10, img: '/falafel.jpg', cat: 'kebap', pos: '50% 50%' },
+  { name: 'Calzone Kebap', nr: '79', price: 10, img: '/calzone.jpg', cat: 'calzone', pos: '50% 45%' },
+  { name: 'Pizza Margherita', nr: '24', price: 7, img: '/pizza-kaese.jpg', cat: 'pizza', pos: '50% 40%' },
+  { name: 'Schnitzel Wiener Art', nr: '184', price: 10, img: '/schnitzel.jpg', cat: 'schnitzel', pos: '50% 50%' },
+  { name: 'Pizzabrötchen mit Fleisch', short: 'Pizzabrötchen', nr: '61', price: 8, img: '/pizzabroetchen.jpg', cat: 'pizzabrot', pos: '50% 50%' },
+];
+const H2_SHORT_DAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+function h2Price(p) { return Number(p).toFixed(2).replace('.', ','); }
+// Aufeinanderfolgende Wochentage zusammenfassen: [1,3,4,5] → „Mo, Mi–Fr"
+function h2DayRanges(days) {
+  const out = []; let i = 0;
+  while (i < days.length) {
+    let j = i; while (j + 1 < days.length && days[j + 1] === days[j] + 1) j++;
+    out.push(j - i >= 2 ? `${H2_SHORT_DAYS[days[i]]}–${H2_SHORT_DAYS[days[j]]}` : days.slice(i, j + 1).map((d) => H2_SHORT_DAYS[d]).join(', '));
+    i = j + 1;
+  }
+  return out.join(', ');
+}
+function h2StatusText(now) {
+  const s = getOpenStatus(now);
+  if (s.open) return { open: true, text: s.soon ? `Noch geöffnet bis ${s.closeAt} Uhr` : `Jetzt geöffnet, heute bis ${s.closeAt} Uhr` };
+  const again = reopenText('de', now, s.nextOpen);
+  if (s.labelKey === 'statusClosedRestDay') return { open: false, text: `Heute Ruhetag. ${again}` };
+  return { open: false, text: `Gerade geschlossen. ${again}` };
+}
+function HomeV2({ go }) {
+  const onlineOrder = useOnlineOrder();
+  const call = useCallNumber();
+  const { lang, t } = React.useContext(LangContext);
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const tick = () => setNow(new Date());
+    const id = setInterval(tick, 60000);
+    window.addEventListener('bk-hours-changed', tick);
+    return () => { clearInterval(id); window.removeEventListener('bk-hours-changed', tick); };
+  }, []);
+  const [menuItems, setMenuItems] = useState(null);
+  useEffect(() => { safeGet('siteconfig:tischMenu').then((r) => { if (r && Array.isArray(r.items)) setMenuItems(r.items); }).catch(() => {}); }, []);
+  const [navOpen, setNavOpen] = useState(false);
+  const [loyaltyOpen, setLoyaltyOpen] = useState(false);
+  useEffect(() => { logEvent('home_v2_view'); }, []);
+
+  const status = h2StatusText(now);
+  const sch = activeSchedule(dateKey(now));
+  const today = now.getDay();
+  const weekOrder = [1, 2, 3, 4, 5, 6, 0];
+  const notes = upcomingHoursNotes('de', now);
+  const lunchDays = [1, 2, 3, 4, 5].filter((d) => sch.days[d].open);
+  const lunchToday = isLunchDayDate(now);
+  const board = H2_BOARD.map((b) => {
+    const live = menuItems && menuItems.find((m) => m.name === b.name);
+    return { ...b, price: live && live.price != null ? Number(live.price) : b.price, soldOut: !!(live && live.soldOut) };
+  });
+  const openMenu = (cat) => { logEvent('home_v2_menu', { cat: cat || 'all' }); go('tischmenu', cat ? { initialCatHint: cat } : undefined); };
+  const routeUrl = 'https://www.google.com/maps/dir/?api=1&destination=Oyther+Stra%C3%9Fe+37%2C+49377+Vechta';
+
+  return (
+    <div className="h2">
+      <style>{`
+        @font-face { font-family: 'BK Anton'; src: url('/fonts/anton.woff') format('woff'); font-weight: 400; font-display: swap; }
+        @font-face { font-family: 'BK Fira'; src: url('/fonts/fira-400.woff') format('woff'); font-weight: 400; font-display: swap; }
+        @font-face { font-family: 'BK Fira'; src: url('/fonts/fira-500.woff') format('woff'); font-weight: 500; font-display: swap; }
+        @font-face { font-family: 'BK Fira'; src: url('/fonts/fira-700.woff') format('woff'); font-weight: 700; font-display: swap; }
+        .h2 {
+          --spiess: #153826; --spiess-2: #1d4a33; --glut: #ff6a1a; --glut-dk: #e5540a; --kalk: #eceee8; --kalk-2: #e2e5dd;
+          --kohle: #1b221d; --grau: #5b655d; --safran: #ffc738;
+          min-height: 100vh; background: var(--kalk); color: var(--kohle);
+          font-family: 'BK Fira', 'Fira Sans', system-ui, sans-serif; font-size: 17px; line-height: 1.5;
+          -webkit-font-smoothing: antialiased;
+        }
+        .h2 a { color: inherit; }
+        .h2 :focus-visible { outline: 3px solid var(--glut); outline-offset: 3px; border-radius: 4px; }
+        .h2-disp { font-family: 'BK Anton', Impact, 'Arial Narrow', sans-serif; font-weight: 400; letter-spacing: .005em; line-height: 1; }
+        .h2-wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+
+        /* Kopfzeile */
+        .h2-top { position: absolute; inset: 0 0 auto 0; z-index: 5; padding-top: env(safe-area-inset-top); }
+        .h2-top-in { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+        .h2 .h2-brand { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; }
+        .h2-brand img { width: 40px; height: 40px; border-radius: 50%; background: #fff; }
+        .h2-brand span { font-family: 'BK Anton', Impact, sans-serif; font-size: 22px; letter-spacing: .01em; }
+        .h2-menubtn { color: #fff; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.35); border-radius: 999px; padding: 9px 16px; font: 500 15px 'BK Fira', sans-serif; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+
+        /* Aufmacher */
+        .h2-hero { position: relative; background: var(--spiess); color: #fff; overflow: hidden; }
+        .h2-hero-img { position: absolute; inset: 0; background: url('/doner-spiess.jpg') center 30% / cover no-repeat; animation: h2drift 22s ease-in-out infinite alternate; }
+        .h2-hero-img::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(10,22,15,.55) 0%, rgba(10,22,15,.05) 30%, rgba(10,22,15,.35) 55%, rgba(12,28,19,.96) 88%); }
+        @keyframes h2drift { from { background-position: center 22%; } to { background-position: center 48%; } }
+        .h2-hero-in { position: relative; min-height: min(92svh, 760px); display: flex; flex-direction: column; justify-content: flex-end; padding-top: 96px; padding-bottom: 28px; }
+        .h2-h1 { font-size: clamp(56px, 16vw, 120px); margin: 0; max-width: 9ch; }
+        .h2-lede { font-size: 18px; color: #dfe7e1; margin: 14px 0 0; max-width: 36ch; }
+        .h2-status { display: inline-flex; align-items: center; gap: 9px; margin-top: 18px; font-weight: 500; font-size: 15.5px; color: #fff; }
+        .h2-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+        .h2-cta { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 22px; }
+        .h2-btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 54px; border-radius: 14px; font: 700 17px 'BK Fira', sans-serif; text-decoration: none; border: 0; cursor: pointer; padding: 0 16px; text-align: center; }
+        .h2 .h2-btn-main { background: var(--glut); color: #fff; }
+        .h2 .h2-btn-main:active { background: var(--glut-dk); }
+        .h2 .h2-btn-ghost { background: transparent; color: #fff; border: 1.5px solid rgba(255,255,255,.55); }
+        .h2 .h2-btn-dark { background: var(--spiess); color: #fff; }
+        .h2 .h2-btn-line { background: transparent; color: var(--spiess); border: 1.5px solid var(--spiess); }
+
+        /* Mittagstisch-Streifen */
+        .h2-lunch { background: var(--safran); color: var(--kohle); }
+        .h2-lunch-in { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding-top: 14px; padding-bottom: 14px; }
+        .h2-lunch b { font-family: 'BK Anton', Impact, sans-serif; font-weight: 400; font-size: 26px; line-height: 1; }
+        .h2-lunch span { font-size: 15px; }
+        .h2-lunch button { margin-left: auto; background: none; border: 0; font: 700 15px 'BK Fira', sans-serif; color: var(--kohle); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; padding: 6px 0; }
+
+        /* Die Tafel */
+        .h2-board { background: var(--spiess); color: #fff; padding: 44px 0 40px; position: relative; }
+        .h2-board::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 6px; background: linear-gradient(90deg, rgba(255,199,56,0), rgba(255,199,56,.9) 20%, rgba(255,240,200,1) 50%, rgba(255,199,56,.9) 80%, rgba(255,199,56,0)); box-shadow: 0 0 30px 6px rgba(255,199,56,.35); }
+        .h2-board h2 { font-size: clamp(40px, 10vw, 64px); margin: 0; }
+        .h2-board-sub { color: #b9cdbf; margin: 8px 0 24px; font-size: 16px; max-width: 40ch; }
+        .h2-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; background: #0d2418; border: 3px solid #0d2418; border-radius: 6px; overflow: hidden; }
+        .h2-tile { position: relative; display: block; text-align: left; border: 0; padding: 0; margin: 0; background: #0f2a1c; color: #fff; cursor: pointer; aspect-ratio: 4 / 5; overflow: hidden; }
+        .h2-tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: saturate(1.08) contrast(1.04); }
+        .h2-tile::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0) 45%, rgba(8,20,13,.92) 92%); }
+        .h2-nr { position: absolute; top: 9px; left: 9px; z-index: 2; min-width: 34px; height: 34px; padding: 0 8px; border-radius: 17px; background: #fff; color: var(--spiess); display: flex; align-items: center; justify-content: center; font-family: 'BK Anton', Impact, sans-serif; font-size: 18px; }
+        .h2-tile-txt { position: absolute; left: 12px; right: 12px; bottom: 11px; z-index: 2; }
+        .h2-tile-name { display: block; font-weight: 700; font-size: 15px; line-height: 1.2; }
+        .h2-tile-price { display: block; font-family: 'BK Anton', Impact, sans-serif; font-size: 30px; line-height: 1.05; color: var(--safran); margin-top: 2px; }
+        .h2-tile-out { display: inline-block; margin-top: 4px; font-size: 13px; font-weight: 700; background: #fff; color: var(--kohle); padding: 2px 8px; border-radius: 4px; }
+        .h2-tile.is-out img { filter: grayscale(.9) brightness(.7); }
+        .h2-board-foot { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+        .h2-board-foot .h2-btn { flex: 1 1 220px; }
+        .h2-board-note { color: #b9cdbf; font-size: 14px; margin-top: 14px; }
+
+        /* Besuch */
+        .h2-visit { padding: 48px 0 32px; }
+        .h2-visit h2 { font-size: clamp(38px, 9vw, 56px); margin: 0 0 20px; color: var(--spiess); }
+        .h2-visit-grid { display: grid; gap: 28px; }
+        .h2-hours { width: 100%; border-collapse: collapse; font-size: 16.5px; font-variant-numeric: tabular-nums; }
+        .h2-hours td { padding: 9px 0; border-bottom: 1px solid #d3d8cf; }
+        .h2-hours td:last-child { text-align: right; }
+        .h2-hours tr.is-today td { font-weight: 700; color: var(--spiess); }
+        .h2-hours tr.is-closed td:last-child { color: var(--grau); }
+        .h2-notes { margin: 12px 0 0; padding: 0; list-style: none; font-size: 15px; color: var(--grau); }
+        .h2-addr { font-size: 19px; font-weight: 500; line-height: 1.4; margin: 0 0 14px; }
+        .h2-links { display: grid; gap: 10px; }
+        .h2-links .h2-btn { justify-content: flex-start; padding: 0 18px; }
+        .h2-sub { font-size: 15px; color: var(--grau); margin: 14px 0 0; }
+
+        /* Mehr */
+        .h2-more { border-top: 1px solid #d3d8cf; padding: 26px 0 8px; }
+        .h2-more ul { list-style: none; margin: 0; padding: 0; display: grid; }
+        .h2-more li button, .h2-more li a { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 15px 0; border: 0; border-bottom: 1px solid #d3d8cf; background: none; font: 500 17px 'BK Fira', sans-serif; color: var(--kohle); text-align: left; text-decoration: none; cursor: pointer; }
+        .h2-more small { color: var(--grau); font-size: 14px; font-weight: 400; }
+
+        .h2-foot { padding: 28px 0 110px; font-size: 14px; color: var(--grau); display: flex; flex-wrap: wrap; gap: 8px 20px; }
+        .h2-foot button { background: none; border: 0; padding: 4px 0; font: inherit; color: var(--grau); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+        /* Navigation */
+        .h2-nav { position: fixed; inset: 0; z-index: 200; background: rgba(8,18,12,.55); display: flex; justify-content: flex-end; }
+        .h2-nav-in { width: min(360px, 88vw); height: 100%; background: var(--kalk); padding: calc(env(safe-area-inset-top) + 16px) 20px 24px; overflow-y: auto; animation: h2navin .22s ease-out; }
+        @keyframes h2navin { from { transform: translateX(30px); opacity: 0; } to { transform: none; opacity: 1; } }
+        .h2-nav-close { display: block; margin-left: auto; background: none; border: 0; font: 500 16px 'BK Fira', sans-serif; padding: 8px 0; cursor: pointer; color: var(--kohle); }
+        .h2-nav ul { list-style: none; margin: 10px 0 0; padding: 0; }
+        .h2-nav li button, .h2-nav li a { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid #d3d8cf; padding: 14px 0; font-family: 'BK Anton', Impact, sans-serif; font-size: 30px; color: var(--spiess); text-decoration: none; cursor: pointer; }
+
+        @media (min-width: 860px) {
+          .h2 { font-size: 18px; }
+          .h2-hero-in { min-height: 720px; max-width: 1120px; padding-bottom: 56px; }
+          .h2-hero-img { left: 46%; }
+          .h2-hero-img::after { background: linear-gradient(90deg, rgba(21,56,38,1) 0%, rgba(21,56,38,.0) 38%); }
+          .h2-hero-txt { max-width: 46%; }
+          .h2-h1 { font-size: clamp(72px, 7.4vw, 104px); max-width: 11ch; }
+          .h2-cta { grid-template-columns: auto auto; justify-content: start; }
+          .h2-cta .h2-btn { padding: 0 28px; }
+          .h2-grid { grid-template-columns: repeat(4, 1fr); }
+          .h2-visit-grid { grid-template-columns: 1.1fr 1fr; gap: 64px; }
+          .h2-foot { padding-bottom: 40px; }
+        }
+        @media (prefers-reduced-motion: reduce) { .h2-hero-img { animation: none; } .h2-nav-in { animation: none; } }
+      `}</style>
+
+      <header className="h2-top">
+        <div className="h2-wrap h2-top-in">
+          <a className="h2-brand" href="/" aria-label="Bodrum Kebap Vechta, Startseite"><img src={LOGO_ICON} alt="" /><span>Bodrum Kebap</span></a>
+          <button className="h2-menubtn" onClick={() => setNavOpen(true)} aria-haspopup="dialog">Menü</button>
+        </div>
+      </header>
+
+      <section className="h2-hero" aria-label="Willkommen">
+        <div className="h2-hero-img" role="img" aria-label="Unser Dönerspieß" />
+        <div className="h2-wrap h2-hero-in">
+          <div className="h2-hero-txt">
+            <h1 className="h2-disp h2-h1">Frisch vom Spieß. Mitten in Vechta.</h1>
+            <p className="h2-lede">Kebap, Pizza, Rollo und Schnitzel aus der Oyther Straße. 100 % halal, jeden Tag frisch.</p>
+            <p className="h2-status" aria-live="polite"><span className="h2-dot" style={{ background: status.open ? '#3ddc84' : '#ff6b5e', boxShadow: status.open ? '0 0 0 4px rgba(61,220,132,.25)' : 'none' }} />{status.text}</p>
+            <div className="h2-cta">
+              {onlineOrder ? (
+                <a className="h2-btn h2-btn-main" href={ONLINE_ORDER_URL} target="_blank" rel="noopener noreferrer" onClick={() => logEvent('online_order_click', { from: 'home_v2' })}>Online bestellen</a>
+              ) : (
+                <button className="h2-btn h2-btn-main" onClick={() => openMenu()}>Speisekarte</button>
+              )}
+              <a className="h2-btn h2-btn-ghost" href={`tel:${call.tel}`} onClick={() => logEvent('call', { from: 'home_v2' })}>Anrufen</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {lunchToday && (
+        <section className="h2-lunch" aria-label="Mittagstisch">
+          <div className="h2-wrap h2-lunch-in">
+            <b>Mittagstisch 9,50 €</b>
+            <span>{h2DayRanges(lunchDays)}, 11:30–14:00 Uhr. Pizza 28 cm, Salat, Schnitzel oder Nudeln.</span>
+            <button onClick={() => openMenu('pizza')}>Ansehen</button>
+          </div>
+        </section>
+      )}
+
+      <section className="h2-board" aria-labelledby="h2-board-h">
+        <div className="h2-wrap">
+          <h2 id="h2-board-h" className="h2-disp">Die Tafel</h2>
+          <p className="h2-board-sub">Was am meisten bestellt wird. Die Nummern sind dieselben wie an der Theke.</p>
+          <div className="h2-grid">
+            {board.map((b) => (
+              <button key={b.nr} className={`h2-tile${b.soldOut ? ' is-out' : ''}`} onClick={() => openMenu(b.cat)} aria-label={`Nummer ${b.nr}, ${b.short || b.name}, ${h2Price(b.price)} Euro${b.soldOut ? ', heute ausverkauft' : ''}`}>
+                <img src={b.img} alt="" loading="lazy" style={{ objectPosition: b.pos }} />
+                <span className="h2-nr">{b.nr}</span>
+                <span className="h2-tile-txt">
+                  <span className="h2-tile-name">{b.short || b.name}</span>
+                  {b.soldOut ? <span className="h2-tile-out">Heute aus</span> : <span className="h2-tile-price">{h2Price(b.price)} €</span>}
+                </span>
+              </button>
+            ))}
+          </div>
+          <div className="h2-board-foot">
+            <button className="h2-btn h2-btn-main" onClick={() => openMenu()}>Ganze Speisekarte ansehen</button>
+            {onlineOrder && <a className="h2-btn h2-btn-ghost" href={ONLINE_ORDER_URL} target="_blank" rel="noopener noreferrer" onClick={() => logEvent('online_order_click', { from: 'home_v2_board' })}>Online bestellen</a>}
+          </div>
+          <p className="h2-board-note">Auf der ganzen Karte außerdem Rollo, Baguette, Nudeln, Salate und Fingerfood.</p>
+        </div>
+      </section>
+
+      <section className="h2-visit" id="h2-besuch" aria-labelledby="h2-visit-h">
+        <div className="h2-wrap">
+          <h2 id="h2-visit-h" className="h2-disp">Besuch uns</h2>
+          <div className="h2-visit-grid">
+            <div>
+              <table className="h2-hours">
+                <caption className="sr-only" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>Öffnungszeiten</caption>
+                <tbody>
+                  {weekOrder.map((d) => {
+                    const x = sch.days[d];
+                    return (
+                      <tr key={d} className={`${d === today ? 'is-today' : ''}${x.open ? '' : ' is-closed'}`}>
+                        <td>{DAY_NAMES.de[d]}{d === today ? ' (heute)' : ''}</td>
+                        <td>{x.open ? `${x.from}–${x.to} Uhr` : 'Ruhetag'}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {notes.length > 0 && <ul className="h2-notes">{notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
+            </div>
+            <div>
+              <p className="h2-addr">Oyther Straße 37<br />49377 Vechta</p>
+              <div className="h2-links">
+                <a className="h2-btn h2-btn-dark" href={routeUrl} target="_blank" rel="noopener noreferrer" onClick={() => logEvent('route', { from: 'home_v2' })}>Route planen</a>
+                <a className="h2-btn h2-btn-line" href={`tel:${call.tel}`} onClick={() => logEvent('call', { from: 'home_v2_visit' })}>{call.display}</a>
+                <a className="h2-btn h2-btn-line" href="https://instagram.com/BodrumKebapVechta" target="_blank" rel="noopener noreferrer">Instagram: @BodrumKebapVechta</a>
+              </div>
+              <p className="h2-sub">Drinnen sitzen, auf der überdachten Terrasse oder zum Mitnehmen.</p>
+            </div>
+          </div>
+
+          <div className="h2-more">
+            <ul>
+              <li><button onClick={() => { logEvent('home_v2_loyalty'); setLoyaltyOpen(true); }}>Stempelkarte <small>8 Stempel, 1 Pizza gratis</small></button></li>
+              {CATERING_VISIBLE && <li><button onClick={() => go('catering')}>Catering und große Bestellungen <small>ab 5 Tagen vorher</small></button></li>}
+              <li><button onClick={() => openMenu()}>Allergene und Zusatzstoffe <small>in der Speisekarte</small></button></li>
+            </ul>
+          </div>
+          <div className="h2-foot">
+            <span>© {now.getFullYear()} Bodrum Kebap Vechta</span>
+            <button onClick={() => go('impressum')}>Impressum</button>
+            <button onClick={() => go('datenschutz')}>Datenschutz</button>
+            <button onClick={() => go('staff')}>Personal</button>
+            <button onClick={() => { try { localStorage.removeItem('bk_home_v2'); } catch {} window.location.href = '/'; }}>Alte Startseite</button>
+          </div>
+        </div>
+      </section>
+
+      {navOpen && (
+        <div className="h2-nav" role="dialog" aria-modal="true" aria-label="Navigation" onClick={(e) => { if (e.target === e.currentTarget) setNavOpen(false); }}>
+          <div className="h2-nav-in">
+            <button className="h2-nav-close" onClick={() => setNavOpen(false)}>Schließen</button>
+            <ul>
+              <li><button onClick={() => { setNavOpen(false); openMenu(); }}>Speisekarte</button></li>
+              {onlineOrder && <li><a href={ONLINE_ORDER_URL} target="_blank" rel="noopener noreferrer" onClick={() => logEvent('online_order_click', { from: 'home_v2_nav' })}>Online bestellen</a></li>}
+              <li><a href={`tel:${call.tel}`} onClick={() => logEvent('call', { from: 'home_v2_nav' })}>Anrufen</a></li>
+              <li><button onClick={() => { setNavOpen(false); setLoyaltyOpen(true); }}>Stempelkarte</button></li>
+              {CATERING_VISIBLE && <li><button onClick={() => { setNavOpen(false); go('catering'); }}>Catering</button></li>}
+              <li><button onClick={() => { setNavOpen(false); setTimeout(() => document.getElementById('h2-besuch')?.scrollIntoView({ behavior: 'smooth' }), 50); }}>Öffnungszeiten</button></li>
+            </ul>
+          </div>
+        </div>
+      )}
+      {loyaltyOpen && <LoyaltyModal lang={lang} t={t} onClose={() => setLoyaltyOpen(false)} />}
+    </div>
+  );
+}
+
 function AppMain() {
   const isTischMenu = isTischMenuUrl();
   const isCatering = isCateringUrl();
@@ -14693,7 +15013,7 @@ function AppMain() {
 
 
   if (view === 'home') {
-    return <LangContext.Provider value={ctxValue}><WeatherEffect /><HalloweenLayer /><OpeningLoader /><HomeView go={go} installPrompt={canInstall ? (installPrompt || true) : null} onInstall={triggerInstall} cartCount={cartCount} />{installHelpModal}{cartBadge}<CookieBanner /><NotificationOptInBanner /><AIAssistant /></LangContext.Provider>;
+    return <LangContext.Provider value={ctxValue}>{!HOME_V2 && <><WeatherEffect /><HalloweenLayer /></>}{HOME_V2 ? <HomeV2 go={go} /> : <><OpeningLoader /><HomeView go={go} installPrompt={canInstall ? (installPrompt || true) : null} onInstall={triggerInstall} cartCount={cartCount} /></>}{installHelpModal}{cartBadge}<CookieBanner /><NotificationOptInBanner /><AIAssistant /></LangContext.Provider>;
   }
 
   if (view === 'stamp') {
