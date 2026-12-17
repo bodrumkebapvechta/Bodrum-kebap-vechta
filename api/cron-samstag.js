@@ -2,6 +2,7 @@
 // unabhängig davon, ob jemand die Website besucht.
 
 import { pushText } from './_lib/push-texts.js';
+import { isOpenTodayBerlin } from './_lib/loyalty.js';
 const SUPABASE_URL = 'https://uayewlkcqlgtzmeerhjy.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dTrkRJ16pFhd2Bp1In-CTQ_jXVnWVcE';
 
@@ -25,6 +26,11 @@ export default async function handler(req, res) {
   const enabled = await isTriggerEnabled('samstag');
   if (!enabled) {
     return res.status(200).json({ skipped: true, reason: 'Trigger in den Einstellungen deaktiviert' });
+  }
+
+  // Feiertag/Urlaub/Ruhetag laut Öffnungszeiten-Plan (siteconfig:hours) → kein Angebots-Push.
+  if (!(await isOpenTodayBerlin())) {
+    return res.status(200).json({ skipped: true, reason: 'Heute geschlossen laut Öffnungszeiten-Plan' });
   }
 
   const REST_API_KEY = process.env.ONESIGNAL_REST_API_KEY;
