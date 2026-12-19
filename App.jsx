@@ -2741,6 +2741,85 @@ function CallNumberAdmin() {
   );
 }
 
+// ── Weihnachts-Deko (automatisch 20.12.–06.01.) ──────────────────────────────
+// Leichter Schneefall, eine blinkende Lichterkette oben auf der Seite und ab
+// und zu ein Schlitten mit Rentieren, der über den Bildschirm fliegt.
+// Testlink: ?weihnachten=1 zeigt die Deko sofort (nur für diesen Aufruf).
+const XMAS_PREVIEW = (() => { try { return new URLSearchParams(window.location.search).get('weihnachten') === '1'; } catch { return false; } })();
+function xmasActive(now = berlinNow()) {
+  if (XMAS_PREVIEW) return true;
+  const m = now.getMonth() + 1, d = now.getDate();
+  return (m === 12 && d >= 20) || (m === 1 && d <= 6);
+}
+const XMAS_BULBS = ['#ff4d4d', '#ffc738', '#3ddc84', '#6fc3ff', '#ff8a3d', '#ffffff'];
+function ChristmasLayer() {
+  const [on] = useState(() => xmasActive());
+  const flakes = useMemo(() => Array.from({ length: 34 }, (_, i) => {
+    const r = (n) => { const x = Math.sin((i + 1) * n) * 10000; return x - Math.floor(x); };
+    return { left: r(12.9898) * 100, size: 3 + r(78.233) * 5, dur: 9 + r(39.425) * 10, delay: -r(4.123) * 18, drift: (r(9.71) - 0.5) * 60, op: 0.45 + r(2.3) * 0.5 };
+  }), []);
+  if (!on) return null;
+  const bulbs = 18;
+  const content = (
+    <div aria-hidden="true" className="xm-layer">
+      <style>{`
+        .xm-layer { position: fixed; inset: 0; pointer-events: none; z-index: 35; overflow: hidden; }
+        .xm-flake { position: absolute; top: -12px; border-radius: 50%; background: #fff; box-shadow: 0 0 6px rgba(255,255,255,.8); animation: xmFall linear infinite; will-change: transform; }
+        @keyframes xmFall { from { transform: translate3d(0, -10px, 0); } to { transform: translate3d(var(--xm-drift), 105vh, 0); } }
+        .xm-lights { position: absolute; left: 0; right: 0; top: 0; height: 40px; }
+        .xm-bulb { animation: xmTwinkle 1.6s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center top; }
+        @keyframes xmTwinkle { 0% { opacity: .35; filter: none; } 100% { opacity: 1; filter: drop-shadow(0 0 5px currentColor); } }
+        .xm-sleigh { position: absolute; top: 13vh; left: 0; animation: xmSleigh 26s linear infinite; animation-delay: 4s; opacity: 0; }
+        .xm-sleigh-bob { animation: xmBob 2.6s ease-in-out infinite alternate; }
+        @keyframes xmSleigh { 0% { transform: translateX(-60vw); opacity: 1; } 34% { transform: translateX(115vw); opacity: 1; } 34.1%, 100% { transform: translateX(115vw); opacity: 0; } }
+        @keyframes xmBob { from { transform: translateY(-10px) rotate(-3deg); } to { transform: translateY(12px) rotate(2deg); } }
+        @media (prefers-reduced-motion: reduce) { .xm-flake, .xm-sleigh { display: none; } .xm-bulb { animation: none; opacity: 1; } }
+      `}</style>
+      {flakes.map((f, i) => (
+        <span key={i} className="xm-flake" style={{ left: `${f.left}%`, width: f.size, height: f.size, opacity: f.op, animationDuration: `${f.dur}s`, animationDelay: `${f.delay}s`, '--xm-drift': `${f.drift}px` }} />
+      ))}
+      <svg className="xm-lights" viewBox="0 0 1000 40" preserveAspectRatio="none">
+        <path d="M0 4 Q 27.8 22 55.6 4 T 111 4 T 167 4 T 222 4 T 278 4 T 333 4 T 389 4 T 444 4 T 500 4 T 556 4 T 611 4 T 667 4 T 722 4 T 778 4 T 833 4 T 889 4 T 944 4 T 1000 4" fill="none" stroke="#1d3a28" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+      </svg>
+      <div style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 40, display: 'flex', justifyContent: 'space-around', padding: '0 1.5%' }}>
+        {Array.from({ length: bulbs }).map((_, i) => (
+          <svg key={i} width="12" height="22" viewBox="0 0 12 22" style={{ marginTop: 9, color: XMAS_BULBS[i % XMAS_BULBS.length] }}>
+            <rect x="3.5" y="0" width="5" height="5" rx="1" fill="#2b3a31" />
+            <path className="xm-bulb" style={{ animationDelay: `${(i % 6) * 0.27}s` }} d="M6 4 C 11 7, 11 15, 6 21 C 1 15, 1 7, 6 4 Z" fill="currentColor" />
+          </svg>
+        ))}
+      </div>
+      <div className="xm-sleigh">
+        <div className="xm-sleigh-bob">
+          <svg width="190" height="56" viewBox="0 0 190 56" style={{ filter: 'drop-shadow(0 3px 4px rgba(0,0,0,.35))' }}>
+            {/* Rentiere */}
+            {[132, 160].map((x, i) => (
+              <g key={i} transform={`translate(${x} ${i ? 10 : 14})`} fill="#5a3a22">
+                <ellipse cx="12" cy="14" rx="12" ry="6" />
+                <rect x="3" y="17" width="2.5" height="10" rx="1" /><rect x="18" y="17" width="2.5" height="10" rx="1" />
+                <path d="M21 11 L26 3 L30 4 L26 12 Z" /><circle cx="28" cy="4" r="4" />
+                <path d="M27 0 L25 -7 M27 -3 L23 -6 M30 0 L33 -7 M30 -3 L35 -5" stroke="#5a3a22" strokeWidth="1.6" fill="none" />
+                {i === 1 && <circle cx="32" cy="5" r="2" fill="#ff3b3b" />}
+              </g>
+            ))}
+            <path d="M118 30 L136 28 M118 30 L162 24" stroke="#c9a24a" strokeWidth="1.2" />
+            {/* Schlitten mit Geschenken */}
+            <rect x="62" y="12" width="14" height="13" rx="2" fill="#3ddc84" /><rect x="68" y="12" width="2" height="13" fill="#ffc738" />
+            <rect x="78" y="8" width="16" height="17" rx="2" fill="#ffc738" /><rect x="85" y="8" width="2" height="17" fill="#ff4d4d" />
+            <path d="M52 24 H118 C 118 34, 110 38, 98 38 H64 C 56 38, 52 32, 52 24 Z" fill="#d42a2a" />
+            <path d="M46 44 H112 C 120 44, 124 40, 124 36" stroke="#c9a24a" strokeWidth="3" fill="none" strokeLinecap="round" />
+            <path d="M60 38 V44 M104 38 V44" stroke="#c9a24a" strokeWidth="2.5" />
+            {/* Weihnachtsmann */}
+            <circle cx="102" cy="16" r="6" fill="#f2c9a6" /><path d="M96 14 Q102 2 110 10 L108 13 Z" fill="#d42a2a" /><circle cx="111" cy="10" r="2" fill="#fff" />
+            <path d="M96 18 Q102 26 108 18" fill="#fff" /><rect x="96" y="20" width="12" height="6" rx="2" fill="#d42a2a" />
+          </svg>
+        </div>
+      </div>
+    </div>
+  );
+  return ReactDOM.createPortal(content, document.body);
+}
+
 function WeatherEffect() {
   const weather = useWeather();
   const effect = weather?.type || null;
@@ -15057,7 +15136,7 @@ function AppMain() {
 
 
   if (view === 'home') {
-    return <LangContext.Provider value={ctxValue}>{!HOME_V2 && <><WeatherEffect /><HalloweenLayer /></>}{HOME_V2 ? <HomeV2 go={go} /> : <><OpeningLoader /><HomeView go={go} installPrompt={canInstall ? (installPrompt || true) : null} onInstall={triggerInstall} cartCount={cartCount} /></>}{installHelpModal}{cartBadge}<CookieBanner /><NotificationOptInBanner /><AIAssistant /></LangContext.Provider>;
+    return <LangContext.Provider value={ctxValue}>{!HOME_V2 && <><WeatherEffect /><HalloweenLayer /><ChristmasLayer /></>}{HOME_V2 ? <HomeV2 go={go} /> : <><OpeningLoader /><HomeView go={go} installPrompt={canInstall ? (installPrompt || true) : null} onInstall={triggerInstall} cartCount={cartCount} /></>}{installHelpModal}{cartBadge}<CookieBanner /><NotificationOptInBanner /><AIAssistant /></LangContext.Provider>;
   }
 
   if (view === 'stamp') {
@@ -15069,7 +15148,7 @@ function AppMain() {
   }
 
   if (view === 'tischmenu') {
-    return <LangContext.Provider value={ctxValue}><WeatherEffect /><OpeningLoader /><TischMenuView back={isTischMenu ? undefined : () => go('home')} initialAction={pendingAction} onConsumeAction={() => setPendingAction(null)} />{installHelpModal}<CookieBanner /></LangContext.Provider>;
+    return <LangContext.Provider value={ctxValue}><WeatherEffect /><ChristmasLayer /><OpeningLoader /><TischMenuView back={isTischMenu ? undefined : () => go('home')} initialAction={pendingAction} onConsumeAction={() => setPendingAction(null)} />{installHelpModal}<CookieBanner /></LangContext.Provider>;
   }
 
   if (view === 'info') {
