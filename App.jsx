@@ -2820,6 +2820,95 @@ function ChristmasLayer() {
   return ReactDOM.createPortal(content, document.body);
 }
 
+// ── Weihnachts-Hinweis auf der Startseite (bis 26.12.2026) ───────────────────
+// Kalenderblätter 24./25./26. bekommen nacheinander einen „Geschlossen"-Stempel,
+// das Blatt vom 27. leuchtet grün. Dazu schwingende Christbaumkugeln und Schnee.
+const XN_T = {
+  de: { title: 'Frohe Weihnachten!', sub: 'Wir machen eine kleine Pause und feiern mit unseren Familien.', closed: 'Zu', open: 'Wieder da', back: 'Ab Sonntag, 27.12., sind wir wieder für euch da.' },
+  tr: { title: 'Mutlu Noeller!', sub: 'Kısa bir mola verip ailelerimizle kutluyoruz.', closed: 'Kapalı', open: 'Açığız', back: '27 Aralık Pazar gününden itibaren yine buradayız.' },
+  en: { title: 'Merry Christmas!', sub: 'We are taking a short break to celebrate with our families.', closed: 'Closed', open: 'Back', back: 'From Sunday, 27 December, we are back for you.' },
+  nl: { title: 'Fijne kerstdagen!', sub: 'We nemen een korte pauze en vieren het met onze families.', closed: 'Dicht', open: 'Weer open', back: 'Vanaf zondag 27 december zijn we er weer voor jullie.' },
+  pl: { title: 'Wesołych Świąt!', sub: 'Robimy krótką przerwę i świętujemy z rodzinami.', closed: 'Zamknięte', open: 'Otwarte', back: 'Od niedzieli, 27 grudnia, znowu jesteśmy dla Was.' },
+  ro: { title: 'Crăciun fericit!', sub: 'Luăm o scurtă pauză și sărbătorim cu familiile noastre.', closed: 'Închis', open: 'Deschis', back: 'Din duminică, 27 decembrie, suntem din nou aici.' },
+  sq: { title: 'Gëzuar Krishtlindjet!', sub: 'Bëjmë një pushim të shkurtër dhe festojmë me familjet tona.', closed: 'Mbyllur', open: 'Hapur', back: 'Nga e diela, 27 dhjetor, jemi sërish këtu për ju.' },
+  ku: { title: 'Noela we pîroz be!', sub: 'Em bêhnvedanek kurt didin û bi malbatên xwe re pîroz dikin.', closed: 'Girtî', open: 'Vekirî', back: 'Ji Yekşemê, 27ê Kanûnê, em dîsa li vir in.' },
+};
+const XN_DAYS = {
+  de: ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'], tr: ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'],
+  en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], nl: ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'],
+  pl: ['nd', 'pn', 'wt', 'śr', 'czw', 'pt', 'sob'], ro: ['Dum', 'Lun', 'Mar', 'Mie', 'Joi', 'Vin', 'Sâm'],
+  sq: ['Die', 'Hën', 'Mar', 'Mër', 'Enj', 'Pre', 'Sht'], ku: ['Yek', 'Duş', 'Sêş', 'Çar', 'Pên', 'În', 'Şem'],
+};
+function XmasNotice({ lang }) {
+  const now = berlinNow();
+  const k = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  if (!XMAS_PREVIEW && (k < '2026-12-14' || k > '2026-12-26')) return null;
+  const T = XN_T[lang] || XN_T.de;
+  const D = XN_DAYS[lang] || XN_DAYS.de;
+  const days = [{ d: 24, wd: 4 }, { d: 25, wd: 5 }, { d: 26, wd: 6 }];
+  const snow = Array.from({ length: 16 }, (_, i) => ({ l: (i * 61) % 100, s: 2 + (i % 3), dur: 6 + (i % 5) * 1.3, del: -(i * 0.9) }));
+  return (
+    <div className="xn" role="note" aria-label={`${T.title} 24.–26.12. ${T.closed}. ${T.back}`}>
+      <style>{`
+        .xn { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; position: relative; margin: 14px 16px 6px; border-radius: 22px; overflow: hidden; padding: 58px 16px 18px; color: #fff;
+          background: radial-gradient(130% 90% at 50% 0%, ${GREEN_3} 0%, ${GREEN} 55%, ${GREEN_DEEP} 100%);
+          border: 1.5px solid rgba(255,199,56,.55); box-shadow: 0 14px 34px rgba(${GREEN_RGB},.35), inset 0 0 40px rgba(255,199,56,.08); }
+        .xn-snow { position: absolute; top: -8px; border-radius: 50%; background: #fff; opacity: .7; animation: xnFall linear infinite; }
+        @keyframes xnFall { to { transform: translateY(330px); } }
+        .xn-orn { position: absolute; top: 0; transform-origin: 50% 0; animation: xnSwing ease-in-out infinite alternate; }
+        .xn-orn i { display: block; width: 1.5px; margin: 0 auto; background: rgba(255,230,170,.7); }
+        .xn-orn b { display: block; border-radius: 50%; position: relative; box-shadow: inset -4px -5px 0 rgba(0,0,0,.18), inset 3px 3px 0 rgba(255,255,255,.35); }
+        .xn-orn b::before { content: ''; position: absolute; left: 50%; top: -4px; width: 8px; height: 5px; margin-left: -4px; border-radius: 2px; background: #d9b45a; }
+        @keyframes xnSwing { from { transform: rotate(-9deg); } to { transform: rotate(9deg); } }
+        .xn-title { position: relative; margin: 0; text-align: center; font-weight: 900; font-size: 28px; line-height: 1.1; letter-spacing: -.01em;
+          background: linear-gradient(100deg, #ffc738 0%, #fff4cf 22%, #ffc738 44%, #ffb21a 100%); background-size: 220% 100%;
+          -webkit-background-clip: text; background-clip: text; color: transparent; animation: xnShine 4.5s ease-in-out infinite; }
+        @keyframes xnShine { 0%,100% { background-position: 100% 0; } 50% { background-position: 0 0; } }
+        .xn-sub { position: relative; text-align: center; font-size: 14px; color: #d4e2d8; margin: 6px auto 16px; max-width: 32ch; }
+        .xn-cal { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+        .xn-day { position: relative; border-radius: 12px; background: #fbf7ee; color: ${GREEN}; text-align: center; padding: 0 0 30px; overflow: hidden;
+          box-shadow: 0 4px 0 rgba(0,0,0,.22); animation: xnDrop .5s cubic-bezier(.34,1.5,.64,1) both; }
+        .xn-day-top { background: #d42a2a; color: #fff; font-size: 11.5px; font-weight: 800; padding: 3px 0; }
+        .xn-day-num { font-size: 30px; font-weight: 900; line-height: 1.15; margin-top: 3px; }
+        .xn-day:not(.open) .xn-day-num { color: #9aa39d; }
+        .xn-stamp { position: absolute; left: 50%; top: auto; bottom: 4px; padding: 2px 6px; border: 2.5px solid #d42a2a; border-radius: 6px; color: #d42a2a; background: rgba(251,247,238,.85);
+          font-size: 12px; font-weight: 900; text-transform: none; white-space: nowrap; transform: translateX(-50%) rotate(-10deg); animation: xnStamp .45s cubic-bezier(.2,1.6,.4,1) both; }
+        @keyframes xnStamp { 0% { opacity: 0; transform: translateX(-50%) rotate(-10deg) scale(2.4); } 100% { opacity: 1; transform: translateX(-50%) rotate(-10deg) scale(1); } }
+        @keyframes xnDrop { from { opacity: 0; transform: translateY(-18px) rotate(-4deg); } to { opacity: 1; transform: none; } }
+        .xn-day.open { background: #eafff2; animation: xnDrop .5s cubic-bezier(.34,1.5,.64,1) both, xnGlow 2s ease-in-out 2s infinite alternate; }
+        .xn-day.open .xn-day-top { background: #1f9d5a; }
+        .xn-open { position: absolute; left: 0; right: 0; bottom: 7px; font-size: 11.5px; font-weight: 900; color: #1f9d5a; }
+        @keyframes xnGlow { from { box-shadow: 0 4px 0 rgba(0,0,0,.22), 0 0 0 0 rgba(62,224,138,0); } to { box-shadow: 0 4px 0 rgba(0,0,0,.22), 0 0 18px 4px rgba(62,224,138,.55); } }
+        .xn-back { position: relative; text-align: center; font-weight: 800; font-size: 15px; color: #ffc738; margin: 15px 0 0; }
+        @media (prefers-reduced-motion: reduce) { .xn *, .xn { animation: none !important; } .xn-snow { display: none; } .xn-title { color: #ffc738; } }
+      `}</style>
+      {snow.map((f, i) => <span key={i} className="xn-snow" style={{ left: `${f.l}%`, width: f.s, height: f.s, animationDuration: `${f.dur}s`, animationDelay: `${f.del}s` }} />)}
+      {[{ l: '9%', len: 22, c: '#d42a2a', s: 20, d: 2.4 }, { l: '24%', len: 34, c: '#ffc738', s: 15, d: 3.1 }, { l: '74%', len: 28, c: '#6fc3ff', s: 17, d: 2.7 }, { l: '88%', len: 18, c: '#d42a2a', s: 22, d: 3.4 }].map((o, i) => (
+        <span key={i} className="xn-orn" aria-hidden="true" style={{ left: o.l, animationDuration: `${o.d}s`, animationDelay: `${-i * 0.7}s` }}>
+          <i style={{ height: o.len }} /><b style={{ width: o.s, height: o.s, background: o.c }} />
+        </span>
+      ))}
+      <h3 className="xn-title">🎄 {T.title}</h3>
+      <p className="xn-sub">{T.sub}</p>
+      <div className="xn-cal">
+        {days.map((x, i) => (
+          <div key={x.d} className="xn-day" style={{ animationDelay: `${0.15 + i * 0.12}s` }}>
+            <div className="xn-day-top">{D[x.wd]}</div>
+            <div className="xn-day-num">{x.d}</div>
+            <span className="xn-stamp" style={{ animationDelay: `${0.9 + i * 0.35}s` }}>{T.closed}</span>
+          </div>
+        ))}
+        <div className="xn-day open" style={{ animationDelay: '0.51s' }}>
+          <div className="xn-day-top">{D[0]}</div>
+          <div className="xn-day-num">27</div>
+          <span className="xn-open">{T.open}</span>
+        </div>
+      </div>
+      <p className="xn-back">{T.back}</p>
+    </div>
+  );
+}
+
 function WeatherEffect() {
   const weather = useWeather();
   const effect = weather?.type || null;
@@ -7103,6 +7192,7 @@ function HomeView({ go, installPrompt, onInstall, cartCount }) {
       <CampaignBanner />
       <MittagsBanner menu={HOME_EFFECTIVE_MENU} onPhotoClick={setLightbox} />
       {now.getDay() === 6 && <WeekendComboPromo go={go} top />}
+      <XmasNotice lang={lang} />
       {dailyBanner && (
         <div className="mx-4 mt-3 mb-1 rounded-2xl overflow-hidden" style={{ background: GREEN, boxShadow: `0 10px 28px rgba(${GREEN_RGB},.3)`, border: `1.5px solid ${GOLD}` }}>
           {dailyBanner.img && <img loading="lazy" decoding="async" src={dailyBanner.img} alt="" onClick={() => setLightbox(dailyBanner.img)} className="w-full h-40 object-cover cursor-pointer" />}
