@@ -2909,6 +2909,96 @@ function XmasNotice({ lang }) {
   );
 }
 
+// ── Silvester/Neujahr-Hinweis auf der Startseite (27.12.2026–01.01.2027) ─────
+// Feuerwerk über der Karte, 31.12. bekommt den „Zu"-Stempel, 01.01. leuchtet
+// grün mit „ab 17 Uhr".
+const SILV_PREVIEW = (() => { try { return new URLSearchParams(window.location.search).get('silvester') === '1'; } catch { return false; } })();
+const SN_T = {
+  de: { title: 'Guten Rutsch!', sub: 'Danke für ein tolles Jahr – wir sehen uns im neuen.', closed: 'Zu', open: 'ab 17 Uhr', back: 'Silvester geschlossen · Neujahr ab 17:00 Uhr geöffnet' },
+  tr: { title: 'Mutlu Yıllar!', sub: 'Harika bir yıl için teşekkürler – yeni yılda görüşmek üzere.', closed: 'Kapalı', open: "17:00'den", back: "31 Aralık kapalıyız · 1 Ocak'ta 17:00'den itibaren açığız" },
+  en: { title: 'Happy New Year!', sub: 'Thanks for a great year – see you in the next one.', closed: 'Closed', open: 'from 5 pm', back: "Closed on New Year's Eve · Open from 5 pm on New Year's Day" },
+  nl: { title: 'Gelukkig nieuwjaar!', sub: 'Bedankt voor een geweldig jaar – tot in het nieuwe.', closed: 'Dicht', open: 'vanaf 17 uur', back: 'Oudejaarsdag gesloten · Nieuwjaarsdag open vanaf 17:00' },
+  pl: { title: 'Szczęśliwego Nowego Roku!', sub: 'Dziękujemy za wspaniały rok – do zobaczenia w nowym.', closed: 'Zamknięte', open: 'od 17:00', back: 'Sylwester zamknięte · Nowy Rok otwarte od 17:00' },
+  ro: { title: 'La mulți ani!', sub: 'Mulțumim pentru un an minunat – ne vedem în cel nou.', closed: 'Închis', open: 'de la 17', back: 'Revelion închis · Anul Nou deschis de la 17:00' },
+  sq: { title: 'Gëzuar Vitin e Ri!', sub: 'Faleminderit për një vit të mrekullueshëm – shihemi në vitin e ri.', closed: 'Mbyllur', open: 'nga ora 17', back: 'Më 31 dhjetor mbyllur · Më 1 janar hapur nga ora 17:00' },
+  ku: { title: 'Sersala we pîroz be!', sub: 'Spas ji bo saleke xweş – di sala nû de em ê hev bibînin.', closed: 'Girtî', open: 'ji 17an', back: '31ê Kanûnê girtî · 1ê Çileyê ji 17:00an vekirî' },
+};
+function SilvesterNotice({ lang }) {
+  const now = berlinNow();
+  const k = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  if (!SILV_PREVIEW && (k < '2026-12-27' || k > '2027-01-01')) return null;
+  const T = SN_T[lang] || SN_T.de;
+  const D = XN_DAYS[lang] || XN_DAYS.de;
+  const bursts = [
+    { x: 14, y: 34, s: 64, c: '#ffc738', d: 0 }, { x: 86, y: 28, s: 54, c: '#f2a7a0', d: 1.1 },
+    { x: 50, y: 14, s: 38, c: '#fff1c2', d: 2.0 }, { x: 70, y: 52, s: 30, c: '#9fd8b4', d: 2.7 },
+  ];
+  const rays = 14;
+  return (
+    <div className="sn" role="note" aria-label={`${T.title} ${T.back}`}>
+      <style>{`
+        .sn { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; position: relative; margin: 14px 16px 6px; border-radius: 22px; overflow: hidden; padding: 96px 16px 18px; color: #fff;
+          background: radial-gradient(130% 90% at 50% 0%, ${GREEN_3} 0%, ${GREEN} 55%, ${GREEN_DEEP} 100%);
+          border: 1.5px solid rgba(255,199,56,.55); box-shadow: 0 14px 34px rgba(${GREEN_RGB},.35), inset 0 0 40px rgba(255,199,56,.08); }
+        .sn-fw { position: absolute; width: var(--s); height: var(--s); margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2); animation: snBoom 3.4s ease-out infinite; opacity: 0; }
+        .sn-fw i { position: absolute; left: 50%; top: 50%; width: 2px; height: 50%; margin-left: -1px; transform-origin: 50% 0; border-radius: 2px;
+          background: linear-gradient(to bottom, transparent 0%, transparent 35%, var(--c) 100%); }
+        .sn-fw i::after { content: ''; position: absolute; left: -1.5px; bottom: -2px; width: 5px; height: 5px; border-radius: 50%; background: var(--c); box-shadow: 0 0 6px var(--c); }
+        @keyframes snBoom { 0% { opacity: 0; transform: scale(.1); } 8% { opacity: 1; } 45% { opacity: 1; transform: scale(1); } 75%, 100% { opacity: 0; transform: scale(1.12) translateY(6px); } }
+        .sn-year { position: absolute; left: 0; right: 0; top: 18px; text-align: center; font-family: 'BK Anton', Impact, sans-serif; font-size: 62px; line-height: 1; letter-spacing: 2px;
+          color: #ffc738; text-shadow: 0 3px 0 ${GREEN_DEEP}; animation: snPop .7s cubic-bezier(.2,1.6,.4,1) .2s both; }
+        @keyframes snPop { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: none; } }
+        .sn-title { position: relative; margin: 0; text-align: center; font-weight: 900; font-size: 28px; line-height: 1.1; letter-spacing: -.01em;
+          background: linear-gradient(100deg, #ffc738 0%, #fff4cf 22%, #ffc738 44%, #ffb21a 100%); background-size: 220% 100%;
+          -webkit-background-clip: text; background-clip: text; color: transparent; animation: xnShine 4.5s ease-in-out infinite; }
+        @keyframes xnShine { 0%,100% { background-position: 100% 0; } 50% { background-position: 0 0; } }
+        .sn-sub { position: relative; text-align: center; font-size: 14px; color: #d4e2d8; margin: 6px auto 16px; max-width: 34ch; }
+        .sn-cal { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 300px; margin: 0 auto; }
+        .sn-day { position: relative; border-radius: 12px; background: #fbf7ee; color: ${GREEN}; text-align: center; padding: 0 0 32px; overflow: hidden;
+          box-shadow: 0 4px 0 rgba(0,0,0,.22); animation: snDrop .5s cubic-bezier(.34,1.5,.64,1) both; }
+        @keyframes snDrop { from { opacity: 0; transform: translateY(-18px) rotate(-4deg); } to { opacity: 1; transform: none; } }
+        .sn-day-top { background: #d42a2a; color: #fff; font-size: 12px; font-weight: 800; padding: 3px 0; }
+        .sn-day-num { font-size: 32px; font-weight: 900; line-height: 1.15; margin-top: 3px; }
+        .sn-day-mon { font-size: 11px; font-weight: 800; opacity: .6; margin-top: -2px; }
+        .sn-day:not(.open) .sn-day-num { color: #9aa39d; }
+        .sn-stamp { position: absolute; left: 50%; bottom: 5px; padding: 2px 7px; border: 2.5px solid #d42a2a; border-radius: 6px; color: #d42a2a; background: rgba(251,247,238,.85);
+          font-size: 12.5px; font-weight: 900; white-space: nowrap; transform: translateX(-50%) rotate(-10deg); animation: snStamp .45s cubic-bezier(.2,1.6,.4,1) 1s both; }
+        @keyframes snStamp { 0% { opacity: 0; transform: translateX(-50%) rotate(-10deg) scale(2.4); } 100% { opacity: 1; transform: translateX(-50%) rotate(-10deg) scale(1); } }
+        .sn-day.open { background: #eafff2; animation: snDrop .5s cubic-bezier(.34,1.5,.64,1) .3s both, snGlow 2s ease-in-out 1.8s infinite alternate; }
+        .sn-day.open .sn-day-top { background: #1f9d5a; }
+        .sn-open { position: absolute; left: 0; right: 0; bottom: 8px; font-size: 13px; font-weight: 900; color: #1f9d5a; }
+        @keyframes snGlow { from { box-shadow: 0 4px 0 rgba(0,0,0,.22), 0 0 0 0 rgba(62,224,138,0); } to { box-shadow: 0 4px 0 rgba(0,0,0,.22), 0 0 18px 4px rgba(62,224,138,.55); } }
+        .sn-back { position: relative; text-align: center; font-weight: 800; font-size: 14.5px; color: #ffc738; margin: 15px 0 0; }
+        @media (prefers-reduced-motion: reduce) { .sn *, .sn { animation: none !important; } .sn-fw { opacity: .8; } .sn-title { color: #ffc738; } }
+        @font-face { font-family: 'BK Anton'; src: url('/fonts/anton.woff') format('woff'); font-weight: 400; font-display: swap; }
+      `}</style>
+      {bursts.map((b, i) => (
+        <span key={i} className="sn-fw" aria-hidden="true" style={{ left: `${b.x}%`, top: b.y, '--s': `${b.s}px`, '--c': b.c, animationDelay: `${b.d}s` }}>
+          {Array.from({ length: rays }).map((_, r) => <i key={r} style={{ transform: `rotate(${(360 / rays) * r}deg)` }} />)}
+        </span>
+      ))}
+      <div className="sn-year" aria-hidden="true">2027</div>
+      <h3 className="sn-title">🎆 {T.title}</h3>
+      <p className="sn-sub">{T.sub}</p>
+      <div className="sn-cal">
+        <div className="sn-day" style={{ animationDelay: '.15s' }}>
+          <div className="sn-day-top">{D[4]}</div>
+          <div className="sn-day-num">31</div>
+          <div className="sn-day-mon">12 · 2026</div>
+          <span className="sn-stamp">{T.closed}</span>
+        </div>
+        <div className="sn-day open">
+          <div className="sn-day-top">{D[5]}</div>
+          <div className="sn-day-num">01</div>
+          <div className="sn-day-mon">01 · 2027</div>
+          <span className="sn-open">{T.open}</span>
+        </div>
+      </div>
+      <p className="sn-back">{T.back}</p>
+    </div>
+  );
+}
+
 function WeatherEffect() {
   const weather = useWeather();
   const effect = weather?.type || null;
@@ -7193,6 +7283,7 @@ function HomeView({ go, installPrompt, onInstall, cartCount }) {
       <MittagsBanner menu={HOME_EFFECTIVE_MENU} onPhotoClick={setLightbox} />
       {now.getDay() === 6 && <WeekendComboPromo go={go} top />}
       <XmasNotice lang={lang} />
+      <SilvesterNotice lang={lang} />
       {dailyBanner && (
         <div className="mx-4 mt-3 mb-1 rounded-2xl overflow-hidden" style={{ background: GREEN, boxShadow: `0 10px 28px rgba(${GREEN_RGB},.3)`, border: `1.5px solid ${GOLD}` }}>
           {dailyBanner.img && <img loading="lazy" decoding="async" src={dailyBanner.img} alt="" onClick={() => setLightbox(dailyBanner.img)} className="w-full h-40 object-cover cursor-pointer" />}
