@@ -9969,19 +9969,10 @@ function PanelToast() {
 }
 
 
-// ── Personal-Login „Kepenk" ──────────────────────────────────────────────────
-// Der Rollladen vor dem Laden: oben das Leuchtschild, in der Mitte das
-// Schloss mit LED-Punkten, unten das Tastenfeld. Richtiger PIN → der Rollladen
-// fährt nach oben und gibt den Personal-Bereich frei. Falscher PIN → er rüttelt.
-// Tasten lösen beim Berühren aus (pointerdown), PIN wird über eine Ref geführt.
-function GateLockFallback({ open }) {
-  return (
-    <svg width="26" height="26" viewBox="0 0 48 48" aria-hidden="true">
-      <path d="M16 22V15a8 8 0 0 1 16 0v7" fill="none" stroke="currentColor" strokeWidth="4.4" strokeLinecap="round" style={{ transformOrigin: '32px 22px', transform: open ? 'translateY(-4px) rotate(28deg)' : 'none', transition: 'transform .3s cubic-bezier(.34,1.5,.64,1)' }} />
-      <rect x="10" y="21" width="28" height="21" rx="5" fill="currentColor" />
-    </svg>
-  );
-}
+// ── Personal-Login „Soft" (Neumorphismus) ────────────────────────────────────
+// Weiche, gehobene Fläche: Schild-Kugel, PIN-Kästchen mit Cursor, weiche
+// Zifferntasten. Falscher PIN → Karte schüttelt, rot. Richtig → Häkchen, grün,
+// Fläche blendet aus. Tasten lösen beim Berühren aus (pointerdown).
 function StaffGate({ pin, pinLen, stage, keystroke, onKey, onBack, remember, setRemember, disabled, leaving, onExited, errorText }) {
   const doneRef = useRef(false);
   const reduce = useMemo(() => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } }, []);
@@ -9997,7 +9988,9 @@ function StaffGate({ pin, pinLen, stage, keystroke, onKey, onBack, remember, set
   }, []);
   const REMEMBER_OPTS = [{ id: '10m', label: '10 Min' }, { id: '1h', label: '1 Std' }, { id: 'today', label: 'Heute' }];
   const remOn = !!remember;
-  const status = stage === 'wrong' ? (errorText || 'Falscher PIN') : stage === 'unlocked' ? 'Offen' : pin.length >= pinLen ? 'Prüfe …' : 'PIN eingeben';
+  const bad = stage === 'wrong';
+  const okS = stage === 'unlocked';
+  const title = bad ? (errorText || 'Falscher PIN') : okS ? 'Willkommen!' : pin.length >= pinLen ? 'Prüfe …' : 'PIN eingeben';
   const down = (k) => (e) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
@@ -10005,120 +9998,133 @@ function StaffGate({ pin, pinLen, stage, keystroke, onKey, onBack, remember, set
   };
   const kbd = (k) => (e) => { if (e.detail === 0) onKey(k); };
   const clearAll = (e) => { e.preventDefault(); for (let i = 0; i < pinLen; i++) onKey('del'); };
+  const SUB = { '2': 'ABC', '3': 'DEF', '4': 'GHI', '5': 'JKL', '6': 'MNO', '7': 'PQRS', '8': 'TUV', '9': 'WXYZ' };
 
   return ReactDOM.createPortal(
-    <div className={`kp${leaving ? ' kp-up' : ''}${stage === 'wrong' ? ' kp-bad' : ''}${stage === 'unlocked' ? ' kp-ok' : ''}`} role="dialog" aria-label="Personal-Bereich entsperren">
+    <div className={`nm${leaving ? ' nm-out' : ''}${bad ? ' nm-bad' : ''}${okS ? ' nm-ok' : ''}`} role="dialog" aria-label="Personal-Bereich entsperren">
       <style>{`
-        @font-face { font-family: 'BK Anton'; src: url('/fonts/anton.woff') format('woff'); font-weight: 400; font-display: swap; }
+        @font-face { font-family: 'BK Fira'; src: url('/fonts/fira-400.woff') format('woff'); font-weight: 400; font-display: swap; }
         @font-face { font-family: 'BK Fira'; src: url('/fonts/fira-500.woff') format('woff'); font-weight: 500; font-display: swap; }
         @font-face { font-family: 'BK Fira'; src: url('/fonts/fira-700.woff') format('woff'); font-weight: 700; font-display: swap; }
-        .kp {
-          --slat: #183f2b; --slat-hi: #2a5a40; --slat-lo: #0c2418; --led: #ffb21a; --ok: #3ee08a; --bad: #ff5544;
-          position: fixed; inset: 0; z-index: 600; height: 100dvh; display: flex; flex-direction: column;
-          color: #fff; font-family: 'BK Fira', system-ui, sans-serif; font-variant-numeric: tabular-nums;
+        .nm {
+          --bg: #e6e5e2; --hi: #ffffff; --lo: #c3c1bb; --ink: #262b28; --mute: #7d817d; --acc: #1f6a45; --bad: #d23b2e; --ok: #1f9d5a;
+          position: fixed; inset: 0; z-index: 600; height: 100dvh; display: flex; flex-direction: column; align-items: center;
+          background: radial-gradient(120% 80% at 50% 20%, #efeeeb 0%, var(--bg) 60%, #dcdbd7 100%);
+          color: var(--ink); font-family: 'BK Fira', system-ui, sans-serif; font-variant-numeric: tabular-nums;
           -webkit-user-select: none; user-select: none; touch-action: manipulation;
-          background:
-            linear-gradient(180deg, rgba(0,0,0,.35), rgba(0,0,0,0) 22%, rgba(0,0,0,0) 70%, rgba(0,0,0,.45)),
-            repeating-linear-gradient(180deg, var(--slat-hi) 0 2px, var(--slat) 2px 19px, var(--slat-lo) 19px 22px, #0a1d13 22px 24px);
-          transition: transform .55s cubic-bezier(.6,0,.25,1);
-          will-change: transform;
+          padding: max(10px, env(safe-area-inset-top)) 14px calc(12px + env(safe-area-inset-bottom));
+          transition: opacity .5s ease, transform .55s cubic-bezier(.6,0,.25,1);
         }
-        .kp::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 18px; background: linear-gradient(180deg, #3a4b41, #1b2620); border-top: 2px solid #5d6f64; pointer-events: none; }
-        .kp.kp-up { transform: translateY(-104%); }
-        .kp.kp-bad { animation: kpRattle .38s linear; }
-        @keyframes kpRattle { 0%,100% { transform: translate(0,0); } 15% { transform: translate(-6px,2px); } 30% { transform: translate(5px,-2px); } 45% { transform: translate(-4px,1px); } 60% { transform: translate(3px,-1px); } 80% { transform: translate(-1px,0); } }
+        .nm.nm-out { opacity: 0; transform: scale(1.06); pointer-events: none; }
+        :where(.nm) button { border: 0; background-color: transparent; font: inherit; color: inherit; }
+        .nm-top { width: 100%; max-width: 420px; display: flex; align-items: center; justify-content: space-between; }
+        .nm-back { display: inline-flex; align-items: center; gap: 4px; padding: 8px 14px 8px 9px; border-radius: 999px; font: 500 14.5px 'BK Fira', sans-serif; color: var(--ink);
+          background: var(--bg); box-shadow: 5px 5px 10px var(--lo), -5px -5px 10px var(--hi); }
+        .nm-back:active { box-shadow: inset 3px 3px 6px var(--lo), inset -3px -3px 6px var(--hi); }
+        .nm-brand { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px 5px 5px; border-radius: 999px; font: 700 13px 'BK Fira', sans-serif; color: var(--acc);
+          box-shadow: inset 3px 3px 6px var(--lo), inset -3px -3px 6px var(--hi); }
+        .nm-brand img { width: 28px; height: 28px; border-radius: 50%; }
 
-        .kp-top { padding: max(10px, env(safe-area-inset-top)) 14px 0; }
-        .kp-back { display: inline-flex; align-items: center; gap: 4px; font: 500 15px 'BK Fira', sans-serif; color: #fff; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.25); border-radius: 999px; padding: 7px 14px 7px 8px; }
+        .nm-card { flex: 1; min-height: 0; width: 100%; max-width: 420px; margin-top: 14px; border-radius: 40px; padding: clamp(14px, 2.6dvh, 26px) 20px clamp(14px, 2.4dvh, 22px);
+          display: flex; flex-direction: column; align-items: center;
+          background: linear-gradient(145deg, #eceae7, #dfdeda); box-shadow: 18px 18px 36px #c6c4be, -14px -14px 30px #ffffff; }
+        .nm-bad .nm-card { animation: nmShake .42s cubic-bezier(.36,.07,.19,.97); }
+        @keyframes nmShake { 0%,100% { transform: none; } 15% { transform: translateX(-9px); } 30% { transform: translateX(8px); } 45% { transform: translateX(-6px); } 60% { transform: translateX(4px); } 80% { transform: translateX(-2px); } }
 
-        /* Leuchtschild */
-        .kp-sign { margin: 12px auto 0; width: min(92%, 420px); border-radius: 10px; padding: 12px 16px; display: flex; align-items: center; gap: 12px;
-          background: linear-gradient(180deg, #fffdf6, #f3eedf); color: #153826; border: 4px solid #0b1a12;
-          box-shadow: 0 0 0 1px rgba(255,255,255,.06), 0 10px 40px rgba(255,220,140,.28), 0 0 80px rgba(255,210,120,.18); }
-        .kp-sign img { width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0; }
-        .kp-sign b { display: block; font-family: 'BK Anton', Impact, sans-serif; font-weight: 400; font-size: 28px; line-height: 1; letter-spacing: .01em; }
-        .kp-sign span { display: block; font-size: 14px; font-weight: 700; color: #c2520f; margin-top: 3px; }
+        .nm-orb { width: clamp(78px, 12dvh, 104px); height: clamp(78px, 12dvh, 104px); border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+          background: linear-gradient(145deg, #f1f0ed, #d9d8d4); box-shadow: 10px 10px 22px var(--lo), -10px -10px 22px var(--hi), inset 0 0 0 6px var(--bg); color: #6c706c; transition: color .25s; }
+        .nm-orb svg { width: 38%; height: 38%; }
+        .nm-ok .nm-orb { color: var(--ok); }
+        .nm-bad .nm-orb { color: var(--bad); }
+        .nm-check { stroke-dasharray: 20; stroke-dashoffset: 20; transition: stroke-dashoffset .35s ease .05s; }
+        .nm-ok .nm-check { stroke-dashoffset: 0; }
 
-        /* Schloss */
-        .kp-mid { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 10px 16px; }
-        .kp-plate { width: min(100%, 360px); border-radius: 14px; padding: 16px 18px 14px; text-align: center;
-          background: linear-gradient(180deg, #2c3833, #1c2622); border: 1px solid #4b5a52; box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 14px 30px rgba(0,0,0,.45); }
-        .kp-lock { display: inline-flex; color: #c9d3cd; }
-        .kp-ok .kp-lock { color: var(--ok); }
-        .kp-bad .kp-lock { color: var(--bad); }
-        .kp-status { font-size: 16px; font-weight: 700; margin: 6px 0 12px; min-height: 22px; color: #e3e9e5; }
-        .kp-bad .kp-status { color: #ffb3aa; }
-        .kp-ok .kp-status { color: var(--ok); }
-        .kp-leds { display: flex; justify-content: center; gap: 14px; }
-        .kp-led { width: 15px; height: 15px; border-radius: 50%; background: #0e1612; box-shadow: inset 0 1px 2px rgba(0,0,0,.8), 0 0 0 1.5px #56665d; transition: background .1s, box-shadow .1s; }
-        .kp-led.on { background: var(--led); box-shadow: 0 0 10px 2px rgba(255,178,26,.65), 0 0 0 1.5px #ffd27a; }
-        .kp-bad .kp-led.on { background: var(--bad); box-shadow: 0 0 10px 2px rgba(255,85,68,.6), 0 0 0 1.5px #ff9a8f; }
-        .kp-ok .kp-led { background: var(--ok); box-shadow: 0 0 10px 2px rgba(62,224,138,.6), 0 0 0 1.5px #a6f3c8; }
+        .nm-title { margin-top: clamp(10px, 2dvh, 18px); font-size: clamp(22px, 3.4dvh, 28px); font-weight: 700; letter-spacing: -.01em; text-align: center; min-height: 1.2em; }
+        .nm-bad .nm-title { color: var(--bad); }
+        .nm-ok .nm-title { color: var(--ok); }
+        .nm-sub { font-size: 14px; color: var(--mute); margin-top: 3px; text-align: center; }
 
-        /* Tastenfeld */
-        .kp-pad { padding: 0 12px calc(26px + env(safe-area-inset-bottom)); }
-        .kp-rem { display: flex; align-items: center; gap: 8px; margin: 0 auto 10px; max-width: 440px; }
-        .kp-remlbl { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; font: 700 14px 'BK Fira', sans-serif; color: #fff; background: rgba(0,0,0,.4); border: 1px solid rgba(255,255,255,.2); border-radius: 10px; padding: 8px 12px 8px 9px; }
-        .kp-box { width: 19px; height: 19px; border-radius: 5px; display: flex; align-items: center; justify-content: center; border: 2px solid ${'#9fb0a6'}; }
-        .kp-remlbl[aria-checked="true"] .kp-box { background: var(--led); border-color: var(--led); color: #1b1407; }
-        .kp-seg { flex: 1; display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: rgba(0,0,0,.4); border: 1px solid rgba(255,255,255,.2); }
-        .kp-seg button { flex: 1; padding: 6px 0; border-radius: 7px; font: 700 13px 'BK Fira', sans-serif; color: #dfe6e2; }
-        .kp-seg button[aria-pressed="true"] { background: var(--led); color: #1b1407; }
-        .kp-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 440px; margin: 0 auto; }
-        .kp-key { height: clamp(58px, 8.6dvh, 74px); border-radius: 12px; display: flex; align-items: center; justify-content: center;
-          font-family: 'BK Anton', Impact, sans-serif; font-size: clamp(30px, 4.4dvh, 38px); color: #12301f;
-          background: linear-gradient(180deg, #f6f7f3, #dfe3dc); border: 1px solid #0b1a12; box-shadow: inset 0 1px 0 #fff, 0 3px 0 #0b1a12;
-          -webkit-tap-highlight-color: transparent; }
-        .kp-key:active { background: var(--led); box-shadow: inset 0 1px 0 #ffe2a3, 0 1px 0 #0b1a12; transform: translateY(2px); }
-        .kp-key.kp-fn { font-family: 'BK Fira', sans-serif; font-size: 15px; font-weight: 700; color: #fff; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.22); box-shadow: none; }
-        .kp-key.kp-fn:active { background: rgba(0,0,0,.55); transform: none; }
-        .kp-key:disabled { opacity: .55; }
-        .kp :focus-visible { outline: 3px solid var(--led); outline-offset: 2px; }
-        @media (prefers-reduced-motion: reduce) { .kp { transition: opacity .12s; } .kp.kp-up { transform: none; opacity: 0; } .kp.kp-bad { animation: none; } }
+        .nm-boxes { display: flex; gap: clamp(7px, 2.2vw, 11px); margin-top: clamp(12px, 2.2dvh, 20px); }
+        .nm-box { width: clamp(40px, 11vw, 50px); height: clamp(48px, 7dvh, 58px); border-radius: 14px; position: relative; display: flex; align-items: center; justify-content: center;
+          background: var(--bg); box-shadow: inset 4px 4px 8px var(--lo), inset -4px -4px 8px var(--hi); transition: box-shadow .15s; }
+        .nm-box.cur { box-shadow: inset 4px 4px 8px var(--lo), inset -4px -4px 8px var(--hi), 0 0 0 2px rgba(31,106,69,.55); }
+        .nm-box.cur::after { content: ''; width: 2px; height: 42%; border-radius: 2px; background: var(--acc); animation: nmCaret 1s steps(1) infinite; }
+        @keyframes nmCaret { 50% { opacity: 0; } }
+        .nm-dot { width: 13px; height: 13px; border-radius: 50%; background: var(--ink); animation: nmDot .18s cubic-bezier(.3,1.6,.5,1); }
+        @keyframes nmDot { from { transform: scale(.2); } to { transform: scale(1); } }
+        .nm-bad .nm-dot { background: var(--bad); }
+        .nm-ok .nm-dot { background: var(--ok); }
+        .nm-ok .nm-box { box-shadow: inset 4px 4px 8px var(--lo), inset -4px -4px 8px var(--hi), 0 0 0 2px rgba(31,157,90,.5); }
+
+        .nm-rem { display: flex; align-items: center; gap: 10px; margin-top: clamp(10px, 2dvh, 18px); min-height: 36px; }
+        .nm-sw { display: inline-flex; align-items: center; gap: 9px; font: 500 14px 'BK Fira', sans-serif; color: var(--mute); }
+        .nm-track { width: 46px; height: 26px; border-radius: 999px; position: relative; flex-shrink: 0; background: var(--bg); box-shadow: inset 3px 3px 6px var(--lo), inset -3px -3px 6px var(--hi); }
+        .nm-knob { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: linear-gradient(145deg, #f4f3f0, #dcdbd7); box-shadow: 2px 2px 5px var(--lo), -1px -1px 3px var(--hi); transition: transform .2s cubic-bezier(.3,1.4,.5,1), background .2s; }
+        .nm-sw[aria-checked="true"] { color: var(--ink); }
+        .nm-sw[aria-checked="true"] .nm-knob { transform: translateX(20px); background: var(--acc); }
+        .nm-seg { display: flex; gap: 4px; padding: 3px; border-radius: 12px; box-shadow: inset 3px 3px 6px var(--lo), inset -3px -3px 6px var(--hi); }
+        .nm-seg button { padding: 5px 9px; border-radius: 9px; font: 500 12.5px 'BK Fira', sans-serif; color: var(--mute); }
+        .nm-seg button[aria-pressed="true"] { color: var(--acc); font-weight: 700; background: var(--bg); box-shadow: 3px 3px 6px var(--lo), -3px -3px 6px var(--hi); }
+
+        .nm-keys { margin-top: auto; padding-top: clamp(8px, 1.6dvh, 14px); width: 100%; max-width: 330px; display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(10px, 1.7dvh, 16px) clamp(14px, 4.5vw, 20px); }
+        .nm-key { height: clamp(52px, 7.6dvh, 66px); border-radius: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--ink);
+          background: linear-gradient(145deg, #efeeeb, #dcdbd7); box-shadow: 6px 6px 12px var(--lo), -6px -6px 12px var(--hi);
+          transition: box-shadow .08s, transform .08s; -webkit-tap-highlight-color: transparent; }
+        .nm-key b { font-size: clamp(24px, 3.6dvh, 30px); font-weight: 500; line-height: 1; }
+        .nm-key small { font-size: 9.5px; font-weight: 700; letter-spacing: .14em; color: var(--mute); margin-top: 3px; min-height: 11px; }
+        .nm-key:active { box-shadow: inset 4px 4px 8px var(--lo), inset -4px -4px 8px var(--hi); transform: scale(.97); }
+        .nm-key.fn { color: #6c706c; }
+        .nm-key.fn.clr { color: var(--acc); font-size: 13px; font-weight: 700; }
+        .nm-key:disabled { opacity: .5; }
+        .nm :focus-visible { outline: 3px solid var(--acc); outline-offset: 3px; }
+        @media (prefers-reduced-motion: reduce) { .nm, .nm * { animation: none !important; transition: none !important; } .nm.nm-out { transform: none; } }
       `}</style>
 
-      <div className="kp-top">
-        <button className="kp-back" onClick={onBack} disabled={disabled}>
+      <div className="nm-top">
+        <button className="nm-back" onClick={onBack} disabled={disabled}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6" /></svg>
           Website
         </button>
-        <div className="kp-sign">
-          <img src={LOGO_ICON} alt="" />
-          <div><b>Bodrum Kebap</b><span>Personal-Bereich</span></div>
-        </div>
+        <span className="nm-brand"><img src={LOGO_ICON} alt="" />Bodrum Kebap</span>
       </div>
 
-      <div className="kp-mid">
-        <div className="kp-plate">
-          <span className="kp-lock"><GateLockFallback open={stage === 'unlocked'} /></span>
-          <div className="kp-status" aria-live="polite">{status}</div>
-          <div className="kp-leds" aria-hidden="true">
-            {Array.from({ length: pinLen }).map((_, i) => <span key={i} className={`kp-led${i < pin.length ? ' on' : ''}`} />)}
-          </div>
+      <div className="nm-card">
+        <div className="nm-orb" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.2 7.5 9.5 4.4-1.3 7.5-4.9 7.5-9.5V6z" />
+            <path className="nm-check" d="m8.5 12 2.5 2.5 4.5-5" />
+          </svg>
         </div>
-      </div>
+        <div className="nm-title" aria-live="polite">{title}</div>
+        <div className="nm-sub">Personal-Bereich · {pinLen}-stelliger PIN</div>
 
-      <div className="kp-pad">
-        <div className="kp-rem">
-          <button className="kp-remlbl" role="switch" aria-checked={remOn} onClick={() => setRemember(remOn ? null : '1h')} disabled={disabled}>
-            <span className="kp-box" aria-hidden="true">{remOn && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 5 5 9-10" /></svg>}</span>
+        <div className="nm-boxes" aria-hidden="true">
+          {Array.from({ length: pinLen }).map((_, i) => (
+            <span key={i} className={`nm-box${i === pin.length && !okS && !disabled ? ' cur' : ''}`}>{i < pin.length && <span className="nm-dot" />}</span>
+          ))}
+        </div>
+
+        <div className="nm-rem">
+          <button className="nm-sw" role="switch" aria-checked={remOn} onClick={() => setRemember(remOn ? null : '1h')} disabled={disabled}>
+            <span className="nm-track"><span className="nm-knob" /></span>
             Angemeldet bleiben
           </button>
           {remOn && (
-            <div className="kp-seg" role="group" aria-label="Wie lange angemeldet bleiben">
+            <div className="nm-seg" role="group" aria-label="Wie lange angemeldet bleiben">
               {REMEMBER_OPTS.map((o) => <button key={o.id} aria-pressed={remember === o.id} onClick={() => setRemember(o.id)} disabled={disabled}>{o.label}</button>)}
             </div>
           )}
         </div>
-        <div className="kp-keys">
+
+        <div className="nm-keys">
           {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clr', '0', 'del'].map((k) => {
-            if (k === 'clr') return <button key={k} className="kp-key kp-fn" onPointerDown={clearAll} disabled={disabled || !pin.length} aria-label="Alles löschen" style={!pin.length ? { visibility: 'hidden' } : undefined}>Löschen</button>;
+            if (k === 'clr') return <button key={k} className="nm-key fn clr" onPointerDown={clearAll} disabled={disabled || !pin.length} aria-label="Alles löschen" style={!pin.length ? { visibility: 'hidden' } : undefined}>Löschen</button>;
             if (k === 'del') return (
-              <button key={k} className="kp-key kp-fn" onPointerDown={down(k)} onClick={kbd(k)} disabled={disabled || !pin.length} aria-label="Letzte Ziffer löschen" style={!pin.length ? { visibility: 'hidden' } : undefined}>
-                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7z" /><path d="m12.5 9.5 5 5m0-5-5 5" /></svg>
+              <button key={k} className="nm-key fn" onPointerDown={down(k)} onClick={kbd(k)} disabled={disabled || !pin.length} aria-label="Letzte Ziffer löschen" style={!pin.length ? { visibility: 'hidden' } : undefined}>
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7z" /><path d="m12.5 9.5 5 5m0-5-5 5" /></svg>
               </button>
             );
-            return <button key={k} className="kp-key" onPointerDown={down(k)} onClick={kbd(k)} disabled={disabled} aria-label={k}>{k}</button>;
+            return <button key={k} className="nm-key" onPointerDown={down(k)} onClick={kbd(k)} disabled={disabled} aria-label={k}><b>{k}</b><small>{SUB[k] || ''}</small></button>;
           })}
         </div>
       </div>
@@ -10126,6 +10132,7 @@ function StaffGate({ pin, pinLen, stage, keystroke, onKey, onBack, remember, set
     document.body
   );
 }
+
 
 function SettingsRow({ id, icon, title, sub, openId, setOpenId, children }) {
   const isOpen = openId === id;
