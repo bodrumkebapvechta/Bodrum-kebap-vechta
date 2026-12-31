@@ -49,7 +49,6 @@ const WHATSAPP_NUMBER = '4915216977150'; // Bodrum Kebap WhatsApp: +49 1521 6977
 
 /* ============ ASSETS ============ */
 const LOGO_ICON = "/logo.png";
-const WEB3FORMS_KEY = "4f411a44-2658-4d04-8eef-801d7060fb48";
 const FOOD_HERO = "/hero.jpg";
 const FOOD_G1 = "/food-g1.jpg";
 const FOOD_G2 = "/food-g2.jpg";
@@ -4547,45 +4546,167 @@ async function translateFromGerman(text, targetLang) {
   return text; // Fallback: deutsches Original, falls Übersetzung fehlschlägt
 }
 
+
+async function contactApi(contact, payload = {}, staff = false) {
+  const res = await fetch('/api/staff-write', {method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({contact,...payload,...(staff ? {token:getStaffToken()} : {})})});
+  if (staff && res.status===401) {
+    clearStaffToken();
+    try { window.dispatchEvent(new Event('bk-staff-expired')); } catch {}
+  }
+  const data = await res.json().catch(()=>({}));
+  if (!res.ok) throw new Error(data.error || 'Nachrichtenservice nicht erreichbar');
+  return data;
+}
+
+function ContactInbox({rows, blocklist, busy, error, onRefresh, onReview, onBlock, onUnblock}) {
+  const [folder,setFolder] = useState('inbox');
+  const [domain,setDomain] = useState('');
+  const [showBlocks,setShowBlocks] = useState(false);
+  const inbox = rows.filter(r=>r.value.status!=='spam');
+  const spam = rows.filter(r=>r.value.status==='spam');
+  const shown = folder==='spam' ? spam : inbox;
+  const btn = {border:'1px solid #e6dac5',borderRadius:12,padding:'10px 12px',fontSize:12,fontWeight:700,color:GREEN,background:'#fff'};
+  return (
+    <section className="pb-4">
+      <div className="flex items-center justify-between mb-3">
+        <div className="text-[10px] font-bold tracking-[.14em]" style={{color:'#8a7c62'}}>💬 NACHRICHTEN</div>
+        <button type="button" onClick={onRefresh} disabled={busy} aria-label="Nachrichten aktualisieren" style={btn}>↻ Aktualisieren</button>
+      </div>
+      <div className="grid grid-cols-2 gap-2 mb-3">
+        {[['inbox','Posteingang',inbox.length],['spam','Spam',spam.length]].map(([id,label,count])=>(
+          <button type="button" key={id} onClick={()=>setFolder(id)} aria-pressed={folder===id} className="rounded-xl py-3 px-2 font-bold text-sm"
+            style={{background:folder===id?GREEN:'#fff',color:folder===id?'#fff':GREEN,border:'1px solid #e6dac5'}}>
+            {label} <span className="ml-1 text-xs opacity-80">({count})</span>
+          </button>
+        ))}
+      </div>
+      {folder==='spam' && <p className="text-xs mb-3" style={{color:'#806f52'}}>Verdächtige Nachrichten werden zur Prüfung zurückgehalten. Bei einem Fehlalarm können Sie sie in den Posteingang verschieben.</p>}
+      <details className="mb-3 rounded-xl p-3" style={{background:'#fff',border:'1px solid #e6dac5'}} open={showBlocks} onToggle={e=>setShowBlocks(e.currentTarget.open)}>
+        <summary className="font-bold text-xs cursor-pointer" style={{color:GREEN}}>Absender-Domains blockieren ({blocklist.length})</summary>
+        <form className="mt-3 flex gap-2" onSubmit={async e=>{e.preventDefault();if(!domain.trim())return;try{await onBlock(domain.trim());setDomain('')}catch{}}}>
+          <input aria-label="Domain" value={domain} onChange={e=>setDomain(e.target.value)} placeholder="beispiel.de" maxLength={253} className="min-w-0 flex-1 p-2 rounded-lg text-sm" style={{background:'#f7f0e2',color:GREEN}}/>
+          <button disabled={busy||!domain.trim()} style={btn}>Blockieren</button>
+        </form>
+        {blocklist.map(d=><div key={d} className="flex items-center justify-between gap-2 mt-2 text-xs" style={{color:GREEN}}><span className="break-all">{d}</span><button type="button" disabled={busy} onClick={()=>onUnblock(d)} style={btn}>Entfernen</button></div>)}
+      </details>
+      {error && <p role="alert" className="text-xs font-bold mb-3 text-red-700">{error}</p>}
+      {busy && rows.length===0 && <p className="py-4 text-center text-sm" style={{color:GREEN}}>Nachrichten werden geladen…</p>}
+      {!busy && shown.length===0 && !error && (
+        <div className="text-center py-10 rounded-2xl" style={{background:'#fff',border:'1.5px dashed #e3d5bd'}}>
+          <div className="text-4xl mb-2">{folder==='spam'?'🛡️':'📭'}</div>
+          <p className="text-sm font-semibold" style={{color:'#8a7c62'}}>{folder==='spam'?'Keine Spam-Nachrichten':'Noch keine Nachrichten'}</p>
+        </div>
+      )}
+      <div className="flex flex-col gap-2.5">
+        {shown.map(m=>(
+          <article key={m.key} className="bg-white rounded-2xl p-4 break-words" style={{border:folder==='spam'?'1.5px solid #e6ca8e':'1.5px solid #f0e5cf'}}>
+            <div className="flex flex-wrap gap-1 items-baseline justify-between mb-1.5">
+              <span className="font-black text-sm" style={{color:GREEN}}>{m.value.name}</span>
+              <span className="text-[10px] font-medium" style={{color:'#a4906c'}}>{new Date(m.value.ts).toLocaleString('de-DE',{timeZone:'Europe/Berlin'})}</span>
+            </div>
+            {m.value.email && <div className="text-xs font-bold mb-1.5 break-all" style={{color:ORANGE}}>✉️ {m.value.email}</div>}
+            {folder==='spam' && <div className="text-xs font-semibold mb-2 p-2 rounded-lg" style={{background:'#fff4d8',color:'#785814'}}>⚠ {m.value.reasons?.length?m.value.reasons.join(' · '):'Manuell als Spam markiert'}</div>}
+            <p className="text-sm font-medium whitespace-pre-wrap" style={{color:GREEN}}>{m.value.messageDe||m.value.message}</p>
+            {m.value.lang&&m.value.lang!=='de'&&m.value.messageDe&&m.value.message!==m.value.messageDe&&<p className="text-xs italic mt-1.5" style={{color:'#8a7c62'}}>Original ({m.value.lang.toUpperCase()}): {m.value.message}</p>}
+            <div className="flex flex-wrap gap-2 mt-3">
+              <button type="button" disabled={busy} style={btn} onClick={()=>onReview(m.key,folder==='spam'?'inbox':'spam')}>{folder==='spam'?'Kein Spam · zurück in Posteingang':'Als Spam markieren'}</button>
+              {folder==='spam' && m.value.email?.includes('@') && <button type="button" disabled={busy} style={btn} onClick={()=>Promise.resolve(onBlock(m.value.email.split('@').pop())).catch(()=>{})}>Domain blockieren</button>}
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function LiveContactInbox() {
+  const [rows,setRows] = useState([]);
+  const [blocks,setBlocks] = useState([]);
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState('');
+  const refresh = async()=> {setBusy(true);setError('');try{const d=await contactApi('list',{},true);setRows(d.rows||[]);setBlocks(d.blocklist||[])}catch(e){setError(e.message)}finally{setBusy(false)}};
+  useEffect(()=>{refresh()},[]);
+  const mutate = async(action,payload)=>{setBusy(true);setError('');try{await contactApi(action,payload,true);await refresh()}catch(e){setError(e.message);throw e}finally{setBusy(false)}};
+  return <ContactInbox rows={rows} blocklist={blocks} busy={busy} error={error} onRefresh={refresh}
+    onReview={(key,status)=>mutate('review',{key,status}).catch(()=>{})}
+    onBlock={domain=>mutate('block',{domain})} onUnblock={domain=>mutate('unblock',{domain}).catch(()=>{})}/>;
+}
+
+function ContactSpamDemo() {
+  const now=Date.now();
+  const examples=[
+    {name:'Anna (Test)',email:'anna@example.org',lang:'de',message:'Hallo, habt ihr morgen geöffnet? Kann ich bei euch eine Pizza ohne Käse abholen?'},
+    {name:'Marketing (Test)',email:'offers@example.org',lang:'en',message:'We would like to list your restaurant in our directory. There is no cost and no commission. Reply yes to get started.'}
+  ];
+  const [draft,setDraft]=useState(examples[1]);
+  const [rows,setRows]=useState([]);
+  const [blocks,setBlocks]=useState([]);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const [loaded,setLoaded]=useState(false);
+  const [serial,setSerial]=useState(0);
+  const classify=async(item,list=blocks)=>{const d=await contactApi('demo',{...item,blocklist:list});return {key:'demo-'+Math.random().toString(36).slice(2),value:{...item,ts:Date.now(),...d.result}}};
+  const reset=async()=>{setBusy(true);setError('');try{setRows(await Promise.all(examples.map(x=>classify(x))));setLoaded(true)}catch(e){setError(e.message)}finally{setBusy(false)}};
+  useEffect(()=>{reset()},[]);
+  const add=async(e)=>{e.preventDefault();setBusy(true);setError('');try{const row=await classify(draft);setRows(r=>[row,...r]);setSerial(s=>s+1)}catch(e){setError(e.message)}finally{setBusy(false)}};
+  const block=async(domain)=>{const d=domain.toLowerCase().trim().replace(/^@/,'');if(!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(d)){setError('Ungültige Domain');throw new Error('Ungültige Domain')}setBlocks(b=>[...new Set([...b,d])]);setError('')};
+  const inputStyle={background:'#fff',border:'1px solid #e6dac5',borderRadius:12,padding:12,color:GREEN,width:'100%'};
+  return <main className="min-h-screen" style={{background:'#f3f1eb',color:GREEN}}>
+    <header className="px-5 py-5 flex items-center gap-3" style={{background:GREEN,color:'#fff'}}>
+      <img src="/logo.png" alt="Bodrum Kebap" width="48" height="48" className="rounded-full"/><div><h1 className="font-black text-lg">BODRUM KEBAP</h1><p className="text-xs font-bold tracking-widest" style={{color:GOLD}}>PERSONAL-BEREICH · TEST</p></div>
+    </header>
+    <div className="max-w-xl mx-auto p-5">
+      <p className="text-xs font-bold mb-4 rounded-lg p-3" style={{background:'#fff4d8',color:'#785814'}}>Geschützte Testansicht · Nur Beispieldaten. Keine Nachrichten werden gespeichert oder verschickt.</p>
+      <ContactInbox rows={rows} blocklist={blocks} busy={busy} error={error} onRefresh={reset} onReview={(key,status)=>setRows(rs=>rs.map(r=>r.key===key?{...r,value:{...r.value,status}}:r))} onBlock={block} onUnblock={d=>setBlocks(b=>b.filter(x=>x!==d))}/>
+      <section className="rounded-2xl p-4 mb-8" style={{background:'#fff',border:'1px solid #e6dac5'}}>
+        <h2 className="font-black text-lg mb-2">Nachricht testen</h2>
+        <p className="text-xs mb-3" style={{color:'#8a7c62'}}>Wähle ein Beispiel oder gib einen eigenen Testtext ein. Keine echten Kundendaten verwenden.</p>
+        <div className="flex gap-2 mb-3">{examples.map((x,i)=><button type="button" key={i} onClick={()=>setDraft(x)} className="rounded-full px-3 py-2 text-xs font-bold" style={{background:'#f7f0e2',color:GREEN}}>{i===0?'Kundenanfrage':'Werbung'}</button>)}</div>
+        <form onSubmit={add} className="flex flex-col gap-3">
+          <label className="text-xs font-bold">Name<input required maxLength={100} value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})} style={inputStyle}/></label>
+          <label className="text-xs font-bold">E-Mail<input type="email" maxLength={254} value={draft.email} onChange={e=>setDraft({...draft,email:e.target.value})} style={inputStyle}/></label>
+          <label className="text-xs font-bold">Nachricht<textarea required rows={4} maxLength={4000} value={draft.message} onChange={e=>setDraft({...draft,message:e.target.value})} style={inputStyle}/></label>
+          <button disabled={busy||!loaded} className="rounded-full font-bold text-white py-3" style={{background:ORANGE}}>{busy?'Prüfung läuft…':'Spamfilter testen'}</button>
+          {serial>0 && <p role="status" className="text-xs">Testnachricht geprüft. Ergebnis oben im Posteingang oder Spam-Ordner.</p>}
+        </form>
+      </section>
+    </div>
+  </main>;
+}
+
 function ContactMessageForm({ lang, t }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
-  const [status, setStatus] = useState('idle'); // idle | sending | sent | error
-
-  const submit = async () => {
-    if (!name.trim() || !message.trim()) return;
-    setStatus('sending');
-    const t0 = Date.now();
+  const [website,setWebsite] = useState('');
+  const [captcha,setCaptcha] = useState('');
+  const [status,setStatus] = useState('idle');
+  const captchaSite = import.meta.env.VITE_TURNSTILE_SITE_KEY || '';
+  const captchaRef = useRef(null);
+  const widget = useRef(null);
+  const sending = useRef(false);
+  useEffect(()=>{
+    if(!captchaSite) return;
+    let active=true;
+    loadExternalScript('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit').then(()=>{
+      if(!active || !captchaRef.current || !window.turnstile) return;
+      widget.current=window.turnstile.render(captchaRef.current,{sitekey:captchaSite,action:'contact',theme:'dark',size:'flexible',callback:setCaptcha,
+        'expired-callback':()=>setCaptcha(''),'error-callback':()=>setCaptcha('')});
+    }).catch(()=>setCaptcha(''));
+    return ()=>{active=false;try{if(widget.current!==null)window.turnstile?.remove(widget.current)}catch{}};
+  },[captchaSite]);
+  const submit=async()=>{
+    if(sending.current || !name.trim() || !message.trim() || (captchaSite&&!captcha))return;
+    sending.current=true;setStatus('sending');
+    const t0=Date.now();
     try {
-      const messageDe = await translateToGerman(message.trim(), lang);
-      const key = `contactmsg:${Date.now()}-${makeShortCode(4)}`;
-      await safeSet(key, { name: name.trim(), email: email.trim(), message: message.trim(), messageDe, lang, ts: Date.now(), read: false });
-      sendOwnerPushNotification('📬 Neue Nachricht: ' + name.trim(), messageDe);
-
-      const res = await fetch('https://api.web3forms.com/submit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          access_key: WEB3FORMS_KEY,
-          subject: `Neue Nachricht von der Website — ${name.trim()}`,
-          from_name: 'Bodrum Kebap Website',
-          name: name.trim(),
-          ...(email.trim() ? { email: email.trim() } : {}),
-          message: messageDe,
-          original_language: lang,
-          original_message: lang !== 'de' ? message.trim() : undefined,
-        }),
-      });
-      if (!res.ok) throw new Error('failed');
-      // Papierflieger soll mindestens einmal komplett wegfliegen, bevor das Häkchen erscheint
-      const rest = 1100 - (Date.now() - t0);
-      if (rest > 0) await new Promise((r) => setTimeout(r, rest));
-      setStatus('sent');
-      setName(''); setEmail(''); setMessage('');
-    } catch {
-      setStatus('error');
-    }
+      await contactApi('create',{name,email,message,lang,website,captcha});
+      const rest=1100-(Date.now()-t0);
+      if(rest>0)await new Promise(r=>setTimeout(r,rest));
+      setStatus('sent');setName('');setEmail('');setMessage('');setWebsite('');
+    } catch {setStatus('error');setCaptcha('');try{if(widget.current!==null)window.turnstile?.reset(widget.current)}catch{}}
+    finally{sending.current=false}
   };
 
   return (
@@ -4621,10 +4742,12 @@ function ContactMessageForm({ lang, t }) {
             </div>
           )}
         <div className="flex flex-col gap-2.5" style={{ opacity: status === 'sending' ? 0.12 : 1, transition: 'opacity .3s', pointerEvents: status === 'sending' ? 'none' : 'auto' }}>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('contactMsgName')} className="w-full px-3.5 py-3 rounded-lg text-sm font-semibold outline-none" style={{ background: CREAM, color: GREEN, border: 'none' }} />
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('contactMsgPhone')} className="w-full px-3.5 py-3 rounded-lg text-sm font-semibold outline-none" style={{ background: CREAM, color: GREEN, border: 'none' }} />
-          <textarea value={message} onChange={(e) => setMessage(e.target.value)} placeholder={t('contactMsgMessage')} rows={3} className="w-full px-3.5 py-3 rounded-lg text-sm font-semibold outline-none resize-none" style={{ background: CREAM, color: GREEN, border: 'none' }} />
-          <button onClick={submit} disabled={status === 'sending' || !name.trim() || !message.trim()} className="px-5 py-2.5 rounded-full font-bold text-sm text-white self-start" style={{ background: status === 'sending' ? '#8a7c62' : ORANGE, opacity: (!name.trim() || !message.trim()) ? 0.5 : 1 }}>
+          <input maxLength={100} value={name} onChange={(e) => setName(e.target.value)} placeholder={t('contactMsgName')} className="w-full px-3.5 py-3 rounded-lg text-sm font-semibold outline-none" style={{ background: CREAM, color: GREEN, border: 'none' }} />
+          <input type="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('contactMsgPhone')} className="w-full px-3.5 py-3 rounded-lg text-sm font-semibold outline-none" style={{ background: CREAM, color: GREEN, border: 'none' }} />
+          <textarea maxLength={4000} value={message} onChange={(e) => setMessage(e.target.value)} placeholder={t('contactMsgMessage')} rows={3} className="w-full px-3.5 py-3 rounded-lg text-sm font-semibold outline-none resize-none" style={{ background: CREAM, color: GREEN, border: 'none' }} />
+          <div aria-hidden="true" style={{position:'absolute',left:-10000,width:1,height:1,overflow:'hidden'}}><label>Website<input tabIndex={-1} autoComplete="off" name="website" value={website} onChange={e=>setWebsite(e.target.value)} /></label></div>
+          {captchaSite && <div ref={captchaRef} />}
+          <button onClick={submit} disabled={status === 'sending' || !name.trim() || !message.trim() || (captchaSite&&!captcha)} className="px-5 py-2.5 rounded-full font-bold text-sm text-white self-start" style={{ background: status === 'sending' ? '#8a7c62' : ORANGE, opacity: (!name.trim() || !message.trim()) ? 0.5 : 1 }}>
             {status === 'sending' ? '⏳ ...' : t('contactMsgSend')}
           </button>
           {status === 'error' && <p className="text-xs font-bold" style={{ color: '#e08a8a' }}>{t('contactMsgError')}</p>}
@@ -9791,7 +9914,7 @@ const DATENSCHUTZ_TEXT = {
       { h: '1. Verantwortlicher', p: 'Lütfü Kutluca — Bodrum Kebap Vechta\nOyther Straße 37, 49377 Vechta\nTelefon: 04441 / 95 16 104\nE-Mail: bodrumkebapvechta@gmail.com' },
       { h: '2. Hosting', p: 'Diese Website wird bei Vercel Inc. gehostet. Beim Aufruf der Website werden automatisch technische Zugriffsdaten (z. B. IP-Adresse, Datum/Uhrzeit, aufgerufene Seite) durch den Hosting-Anbieter verarbeitet. Dies dient der technischen Bereitstellung und Sicherheit der Website.' },
       { h: '3. Lokale Speicherung im Browser', p: 'Diese Website verwendet keine Marketing- oder Tracking-Cookies und keine Analysewerkzeuge wie Google Analytics. Zur technischen Funktion speichert die Website jedoch einige Informationen lokal in Ihrem Browser (localStorage), z. B.: Ihre Cookie-Hinweis-Bestätigung, Ihre Spracheinstellung, Favoriten, ob Sie die Website heute bereits besucht haben (zur Vermeidung von Doppelzählungen in der anonymen Statistik) sowie ggf. ein Highscore eines kleinen Spiels. Diese Daten verlassen Ihr Gerät nicht und werden nicht an uns oder Dritte übertragen.' },
-      { h: '4. Kontaktformular ("Schreib uns")', p: 'Wenn Sie unser Kontaktformular nutzen, werden Ihr Name, optional Ihre E-Mail-Adresse und Ihre Nachricht verarbeitet. Die Nachricht wird über den Dienst Web3Forms (Drittanbieter) per E-Mail an uns weitergeleitet und zusätzlich in unserer Datenbank bei Supabase Inc. (EU) gespeichert, damit wir sie im internen Personalbereich einsehen können. Gespeicherte Nachrichten werden von uns spätestens am nächsten Tag automatisch gelöscht. Verfassen Sie Ihre Nachricht nicht auf Deutsch, wird der Text vor dem Versand automatisch über den Dienst MyMemory (Drittanbieter) maschinell ins Deutsche übersetzt, damit unser Personal ihn verstehen kann; der Originaltext bleibt zusätzlich einsehbar.' },
+      { h: '4. Kontaktformular ("Schreib uns")', p: "Wenn Sie unser Kontaktformular nutzen, verarbeiten wir Ihren Namen, optional Ihre E-Mail-Adresse und Ihre Nachricht. Wir prüfen die Nachricht serverseitig anhand von Spam-Regeln und bekannten Absenderdomains. Verdächtige Nachrichten werden zur manuellen Prüfung im Spam-Ordner zurückgehalten; unauffällige Nachrichten werden über Web3Forms (Drittanbieter) per E-Mail an uns weitergeleitet. Unser Inhaber-Gerät kann über OneSignal eine Benachrichtigung ohne Nachrichtentext erhalten. Nachrichten beider Ordner werden in unserer Supabase-Datenbank (EU) gespeichert und spätestens am nächsten Tag automatisch gelöscht. Kurze unauffällige Nachrichten (bis 500 Zeichen), die nicht auf Deutsch verfasst sind, können vor der Weiterleitung über MyMemory (Drittanbieter) maschinell übersetzt werden; der Originaltext bleibt einsehbar. Zum Schutz vor missbräuchlichen Mehrfacheinsendungen speichern wir kurzzeitig Zähler mit pseudonymisierten Kennungen der IP-Adresse und des Nachrichtentextes (HMAC); diese Kennungen werden täglich bereinigt, nachdem das Zeitfenster älter als 24 Stunden ist." },
       ...(CATERING_VISIBLE ? [{ h: '4a. Catering- und Großbestell-Anfragen', p: 'Auf unserer Catering-Seite können Sie eine Anfrage zusammenstellen (Anlass, Wunschtermin, Personenzahl, gewünschtes Essen, Ihr Name und Ihre Hinweise). Diese Angaben werden nicht auf unserer Website gespeichert. Mit dem Knopf „Per WhatsApp senden“ wird der Text in WhatsApp geöffnet und erst von Ihnen selbst an unsere Geschäftsnummer gesendet. Dabei verarbeitet WhatsApp (WhatsApp Ireland Ltd.) Ihre Nachricht und Ihre Telefonnummer nach den eigenen Datenschutzbestimmungen. Wir verwenden die Nachricht ausschließlich zur Bearbeitung Ihrer Anfrage (Art. 6 Abs. 1 lit. b DSGVO) und löschen den Chat, sobald er dafür nicht mehr benötigt wird, soweit keine gesetzlichen Aufbewahrungspflichten bestehen. Wenn Sie WhatsApp nicht nutzen möchten, rufen Sie uns bitte an.' }] : []),
       { h: '5. Push-Benachrichtigungen', p: 'Sie können freiwillig Benachrichtigungen (z. B. über Aktionen) abonnieren. Hierfür wird der Dienst OneSignal eingesetzt. Bei Ihrer Zustimmung wird eine anonyme Geräte-/Abonnentenkennung bei OneSignal gespeichert, über die wir Ihnen Nachrichten senden können. Sie können das Abonnement jederzeit über Ihre Browser- bzw. Geräteeinstellungen widerrufen.' },
       { h: '6. Standortabfrage (Entfernungsrechner)', p: 'Wenn Sie die Funktion "Meine Entfernung berechnen" nutzen, fragt Ihr Browser mit Ihrer ausdrücklichen Erlaubnis Ihren ungefähren Standort ab. Die Berechnung erfolgt in Ihrem Browser; zur Ermittlung unserer Restaurant-Koordinaten wird der kostenlose Geokodierungsdienst Photon (Komoot) angefragt. Ihr Standort wird nicht gespeichert oder an uns übermittelt.' },
@@ -9806,7 +9929,7 @@ const DATENSCHUTZ_TEXT = {
       { h: '1. Controller', p: 'Lütfü Kutluca — Bodrum Kebap Vechta\nOyther Straße 37, 49377 Vechta, Germany\nPhone: 04441 / 95 16 104\nEmail: bodrumkebapvechta@gmail.com' },
       { h: '2. Hosting', p: 'This website is hosted by Vercel Inc. When you visit the website, technical access data (e.g. IP address, date/time, page accessed) is automatically processed by the hosting provider. This serves the technical provision and security of the website.' },
       { h: '3. Local browser storage', p: 'This website does not use marketing or tracking cookies and no analytics tools such as Google Analytics. For technical functionality, the website does store some information locally in your browser (localStorage), such as: your cookie-notice confirmation, your language preference, favorites, whether you have already visited today (to avoid double-counting in the anonymous statistics), and possibly a high score from a small game. This data never leaves your device and is not transmitted to us or third parties.' },
-      { h: '4. Contact form ("Message us")', p: 'If you use our contact form, your name, optionally your email address, and your message are processed. The message is forwarded to us by email via the Web3Forms service (third party) and additionally stored in our database at Supabase Inc. (EU) so we can view it in our internal staff area. Stored messages are automatically deleted by us at the latest the following day. If you write your message in a language other than German, the text is automatically machine-translated into German via the MyMemory service (third party) before sending, so our staff can understand it; the original text also remains viewable.' },
+      { h: '4. Contact form ("Message us")', p: "When you use our contact form, we process your name, optional email address and message. We check the message on our server using spam rules and known sender domains. Suspicious messages are held in a spam folder for manual review; messages that are not flagged are forwarded to us by email via Web3Forms (third-party provider). Our owner's device may receive a notification via OneSignal without the message text. Messages in both folders are stored in our Supabase database (EU) and automatically deleted by the following day at the latest. Short messages (up to 500 characters) not flagged as spam and written in languages other than German may be machine-translated via MyMemory (third-party provider) before forwarding; the original text remains available. To prevent abusive repeated submissions, we briefly store counters with pseudonymised identifiers of the IP address and message text (HMAC); these identifiers are cleaned up daily once the time window is more than 24 hours old." },
       { h: '5. Push notifications', p: 'You may voluntarily subscribe to notifications (e.g. about promotions). This uses the OneSignal service. Upon your consent, an anonymous device/subscriber identifier is stored with OneSignal, through which we can send you messages. You can withdraw this subscription at any time via your browser or device settings.' },
       { h: '6. Location request (distance calculator)', p: 'If you use the "Calculate my distance" feature, your browser will request your approximate location with your explicit permission. The calculation happens in your browser; the free geocoding service Photon (Komoot) is queried to determine our restaurant\'s coordinates. Your location is not stored or transmitted to us.' },
       { h: '7. Anonymous visitor statistics', p: 'We collect anonymized usage data (e.g. language, device type, clicks on call/directions buttons, questions asked to our chat assistant) in our database at Supabase Inc. (EU). No names, IP addresses, or other directly personal data are stored in this statistic.' },
@@ -9820,7 +9943,7 @@ const DATENSCHUTZ_TEXT = {
       { h: '1. Sorumlu Kişi', p: 'Lütfü Kutluca — Bodrum Kebap Vechta\nOyther Straße 37, 49377 Vechta, Almanya\nTelefon: 04441 / 95 16 104\nE-posta: bodrumkebapvechta@gmail.com' },
       { h: '2. Hosting', p: 'Bu web sitesi Vercel Inc. tarafından barındırılmaktadır. Web sitesine erişildiğinde, teknik erişim verileri (örn. IP adresi, tarih/saat, erişilen sayfa) otomatik olarak hosting sağlayıcısı tarafından işlenir. Bu, web sitesinin teknik olarak sunulması ve güvenliği amacına hizmet eder.' },
       { h: '3. Tarayıcıda Yerel Depolama', p: 'Bu web sitesi pazarlama veya izleme çerezleri ve Google Analytics gibi analiz araçları kullanmamaktadır. Teknik işlevsellik için site, tarayıcınızda (localStorage) bazı bilgileri yerel olarak saklar: çerez bildirimi onayınız, dil tercihiniz, favorileriniz, bugün siteyi zaten ziyaret edip etmediğiniz (anonim istatistikte mükerrer sayımı önlemek için) ve varsa küçük bir oyunun en yüksek skoru. Bu veriler cihazınızdan hiç çıkmaz, bize veya üçüncü taraflara iletilmez.' },
-      { h: '4. İletişim Formu ("Bize yazın")', p: 'İletişim formumuzu kullandığınızda, adınız, isteğe bağlı olarak e-posta adresiniz ve mesajınız işlenir. Mesaj, Web3Forms (üçüncü taraf) hizmeti üzerinden e-posta ile bize iletilir ve ayrıca personel panelimizde görüntüleyebilmemiz için Supabase Inc. (AB) veritabanımızda saklanır. Saklanan mesajlar tarafımızca en geç ertesi gün otomatik olarak silinir. Mesajınızı Almanca dışında bir dilde yazarsanız, personelimizin anlayabilmesi için metin gönderilmeden önce MyMemory (üçüncü taraf) hizmeti aracılığıyla otomatik olarak Almanca\'ya çevrilir; orijinal metin de ayrıca görüntülenebilir kalır.' },
+      { h: '4. İletişim Formu ("Bize yazın")', p: "İletişim formumuzu kullandığınızda adınızı, isteğe bağlı e-posta adresinizi ve mesajınızı işleriz. Mesajı sunucu tarafında spam kuralları ve bilinen gönderen alan adlarıyla kontrol ederiz. Şüpheli mesajlar manuel inceleme için spam klasöründe tutulur; şüpheli bulunmayan mesajlar Web3Forms (üçüncü taraf) üzerinden e-posta ile bize iletilir. İşletme sahibinin cihazına OneSignal aracılığıyla mesaj metni içermeyen bir bildirim gönderilebilir. Her iki klasördeki mesajlar Supabase (AB) veritabanımızda saklanır ve en geç ertesi gün otomatik olarak silinir. Spam olarak işaretlenmeyen, Almanca dışında yazılmış kısa mesajlar (500 karaktere kadar) iletilmeden önce MyMemory (üçüncü taraf) aracılığıyla makine çevirisine tabi tutulabilir; orijinal metin görüntülenebilir kalır. Tekrarlanan kötüye kullanım amaçlı gönderimleri önlemek için IP adresi ve mesaj metnine ait takma adlı tanımlayıcılar (HMAC) içeren sayaçları kısa süreliğine saklarız; zaman dilimi 24 saati aştığında bu tanımlayıcılar günlük olarak temizlenir." },
       { h: '5. Push Bildirimleri', p: 'İsteğe bağlı olarak bildirimlere (örn. kampanyalar hakkında) abone olabilirsiniz. Bunun için OneSignal hizmeti kullanılmaktadır. Onayınız üzerine, size mesaj gönderebilmemiz için OneSignal\'da anonim bir cihaz/abone kimliği saklanır. Bu aboneliği istediğiniz zaman tarayıcı veya cihaz ayarlarınızdan iptal edebilirsiniz.' },
       { h: '6. Konum Talebi (Mesafe Hesaplayıcı)', p: '"Uzaklığımı hesapla" özelliğini kullandığınızda, tarayıcınız açık izninizle yaklaşık konumunuzu talep eder. Hesaplama tarayıcınızda gerçekleşir; restoranımızın koordinatlarını belirlemek için ücretsiz Photon (Komoot) coğrafi kodlama hizmetine sorgu gönderilir. Konumunuz saklanmaz veya bize iletilmez.' },
       { h: '7. Anonim Ziyaretçi İstatistikleri', p: 'Supabase Inc. (AB) veritabanımızda anonimleştirilmiş kullanım verileri topluyoruz (örn. dil, cihaz türü, ara/yol tarifi butonlarına tıklamalar, sohbet asistanımıza sorulan sorular). Bu istatistikte isim, IP adresi veya başka doğrudan kişisel veri saklanmaz.' },
@@ -9834,7 +9957,7 @@ const DATENSCHUTZ_TEXT = {
       { h: '1. Operator de date', p: 'Lütfü Kutluca — Bodrum Kebap Vechta\nOyther Straße 37, 49377 Vechta, Germania\nTelefon: 04441 / 95 16 104\nE-mail: bodrumkebapvechta@gmail.com' },
       { h: '2. Găzduire', p: 'Acest site este găzduit de Vercel Inc. La accesarea site-ului, datele tehnice de acces (de ex. adresa IP, data/ora, pagina accesată) sunt procesate automat de furnizorul de găzduire. Acest lucru servește furnizării tehnice și securității site-ului.' },
       { h: '3. Stocare locală în browser', p: 'Acest site nu utilizează cookie-uri de marketing sau urmărire și niciun instrument de analiză precum Google Analytics. Pentru funcționalitate tehnică, site-ul stochează totuși unele informații local în browserul dvs. (localStorage): confirmarea notei privind cookie-urile, preferința de limbă, favoritele, dacă ați vizitat deja site-ul azi (pentru a evita numărarea dublă în statisticile anonime) și eventual un scor maxim al unui mic joc. Aceste date nu părăsesc niciodată dispozitivul dvs. și nu sunt transmise nouă sau terților.' },
-      { h: '4. Formular de contact ("Scrie-ne")', p: 'Dacă utilizați formularul nostru de contact, sunt procesate numele dvs., opțional adresa de e-mail și mesajul dvs. Mesajul este transmis nouă prin e-mail prin serviciul Web3Forms (terț) și stocat suplimentar în baza noastră de date la Supabase Inc. (UE) pentru a-l putea vizualiza în zona internă de personal. Mesajele stocate sunt șterse automat de noi cel târziu a doua zi. Dacă scrieți mesajul într-o altă limbă decât germana, textul este tradus automat în germană prin serviciul MyMemory (terț) înainte de trimitere, pentru ca personalul nostru să îl poată înțelege; textul original rămâne de asemenea vizibil.' },
+      { h: '4. Formular de contact ("Scrie-ne")', p: "Când folosiți formularul de contact, prelucrăm numele dvs., adresa de e-mail opțională și mesajul. Verificăm mesajul pe server conform regulilor anti-spam și domeniilor cunoscute ale expeditorilor. Mesajele suspecte sunt păstrate într-un dosar de spam pentru verificare manuală; cele nemarcate sunt transmise prin e-mail prin Web3Forms (furnizor terț). Dispozitivul proprietarului poate primi o notificare prin OneSignal fără textul mesajului. Mesajele din ambele dosare sunt stocate în baza de date Supabase (UE) și șterse automat cel târziu a doua zi. Mesajele scurte (până la 500 de caractere) nemarcate ca spam, redactate în alte limbi decât germana, pot fi traduse automat prin MyMemory (furnizor terț) înainte de transmitere; textul original rămâne disponibil. Pentru a preveni trimiterile repetate abuzive, stocăm temporar contoare cu identificatori pseudonimizați ai adresei IP și ai textului mesajului (HMAC); acești identificatori sunt eliminați zilnic după ce intervalul de timp depășește 24 de ore." },
       { h: '5. Notificări push', p: 'Vă puteți abona voluntar la notificări (de ex. despre promoții). Pentru aceasta se utilizează serviciul OneSignal. La consimțământul dvs., un identificator anonim de dispozitiv/abonat este stocat la OneSignal, prin care vă putem trimite mesaje. Puteți retrage acest abonament oricând din setările browserului sau dispozitivului dvs.' },
       { h: '6. Solicitare de locație (calculator de distanță)', p: 'Dacă utilizați funcția "Calculează distanța mea", browserul dvs. va solicita locația dvs. aproximativă cu permisiunea dvs. explicită. Calculul are loc în browserul dvs.; serviciul gratuit de geocodare Photon (Komoot) este interogat pentru a determina coordonatele restaurantului nostru. Locația dvs. nu este stocată sau transmisă nouă.' },
       { h: '7. Statistici anonime despre vizitatori', p: 'Colectăm date de utilizare anonimizate (de ex. limbă, tip de dispozitiv, clicuri pe butoanele de apel/direcții, întrebări adresate asistentului nostru de chat) în baza noastră de date la Supabase Inc. (UE). Nu sunt stocate nume, adrese IP sau alte date direct personale în această statistică.' },
@@ -9848,7 +9971,7 @@ const DATENSCHUTZ_TEXT = {
       { h: '1. Verwerkingsverantwoordelijke', p: 'Lütfü Kutluca — Bodrum Kebap Vechta\nOyther Straße 37, 49377 Vechta, Duitsland\nTelefoon: 04441 / 95 16 104\nE-mail: bodrumkebapvechta@gmail.com' },
       { h: '2. Hosting', p: 'Deze website wordt gehost door Vercel Inc. Bij het bezoeken van de website worden automatisch technische toegangsgegevens (bijv. IP-adres, datum/tijd, bezochte pagina) verwerkt door de hostingprovider. Dit dient de technische levering en beveiliging van de website.' },
       { h: '3. Lokale opslag in de browser', p: 'Deze website gebruikt geen marketing- of trackingcookies en geen analysetools zoals Google Analytics. Voor technische functionaliteit slaat de website echter enkele gegevens lokaal op in uw browser (localStorage): uw bevestiging van de cookiemelding, uw taalvoorkeur, favorieten, of u de website vandaag al heeft bezocht (om dubbeltellingen in de anonieme statistieken te voorkomen) en eventueel een hoogste score van een klein spelletje. Deze gegevens verlaten uw apparaat nooit en worden niet naar ons of derden verzonden.' },
-      { h: '4. Contactformulier ("Schrijf ons")', p: 'Als u ons contactformulier gebruikt, worden uw naam, optioneel uw e-mailadres en uw bericht verwerkt. Het bericht wordt via de dienst Web3Forms (derde partij) per e-mail aan ons doorgestuurd en bovendien opgeslagen in onze database bij Supabase Inc. (EU), zodat we het in ons interne personeelsgedeelte kunnen bekijken. Opgeslagen berichten worden door ons uiterlijk de volgende dag automatisch verwijderd. Schrijft u uw bericht in een andere taal dan Duits, dan wordt de tekst vóór verzending automatisch machinaal vertaald naar het Duits via de dienst MyMemory (derde partij), zodat ons personeel het kan begrijpen; de originele tekst blijft ook zichtbaar.' },
+      { h: '4. Contactformulier ("Schrijf ons")', p: "Wanneer u ons contactformulier gebruikt, verwerken wij uw naam, optioneel uw e-mailadres en uw bericht. Wij controleren het bericht op de server aan de hand van spamregels en bekende afzenderdomeinen. Verdachte berichten worden in een spammap bewaard voor handmatige beoordeling; niet-gemarkeerde berichten worden per e-mail aan ons doorgestuurd via Web3Forms (derde partij). Het apparaat van de eigenaar kan via OneSignal een melding zonder berichttekst ontvangen. Berichten in beide mappen worden in onze Supabase-database (EU) opgeslagen en uiterlijk de volgende dag automatisch verwijderd. Korte berichten (maximaal 500 tekens) die niet als spam zijn gemarkeerd en niet in het Duits zijn geschreven, kunnen vóór het doorsturen machinaal worden vertaald via MyMemory (derde partij); de oorspronkelijke tekst blijft beschikbaar. Om misbruik door herhaalde inzendingen te voorkomen, bewaren wij tijdelijk tellers met gepseudonimiseerde identificatoren van het IP-adres en de berichttekst (HMAC); deze identificatoren worden dagelijks opgeschoond zodra het tijdvenster ouder is dan 24 uur." },
       { h: '5. Pushmeldingen', p: 'U kunt vrijwillig meldingen (bijv. over acties) abonneren. Hiervoor wordt de dienst OneSignal gebruikt. Na uw toestemming wordt een anonieme apparaat-/abonneeidentificatie opgeslagen bij OneSignal, waarmee we u berichten kunnen sturen. U kunt dit abonnement op elk moment via uw browser- of apparaatinstellingen intrekken.' },
       { h: '6. Locatieverzoek (afstandsberekening)', p: 'Als u de functie "Bereken mijn afstand" gebruikt, vraagt uw browser met uw uitdrukkelijke toestemming uw geschatte locatie op. De berekening vindt plaats in uw browser; om de coördinaten van ons restaurant te bepalen wordt de gratis geocoderingsdienst Photon (Komoot) geraadpleegd. Uw locatie wordt niet opgeslagen of naar ons verzonden.' },
       { h: '7. Anonieme bezoekersstatistieken', p: 'Wij verzamelen geanonimiseerde gebruiksgegevens (bijv. taal, apparaattype, klikken op bel-/routeknoppen, vragen gesteld aan onze chatassistent) in onze database bij Supabase Inc. (EU). Er worden geen namen, IP-adressen of andere direct persoonlijke gegevens in deze statistiek opgeslagen.' },
@@ -10901,10 +11024,8 @@ function StaffPanelView({ back }) {
   const [weeklyReports, setWeeklyReports] = useState([]);
   const [allLoyaltyCards, setAllLoyaltyCards] = useState([]);
   const [recentStamps, setRecentStamps] = useState([]);
-  const [contactMessagesArchive, setContactMessagesArchive] = useState([]);
   const [cateringNew, setCateringNew] = useState(0);
   const [subscriberCount, setSubscriberCount] = useState(null);
-  const [contactMessages, setContactMessages] = useState([]);
   const [menuSearch, setMenuSearch] = useState('');
   const [priceOverrides, setPriceOverrides] = useState({});
   const [editingItem, setEditingItem] = useState(null);
@@ -11155,11 +11276,6 @@ function StaffPanelView({ back }) {
         }));
         setWheelWinLog(normalized.sort((a, b) => b.value.ts - a.value.ts));
       });
-      // Nur lesen, NICHT löschen — anders als im Nachrichten-Tab, der ältere
-      // Nachrichten automatisch aufräumt. Hier soll nichts verschwinden,
-      // damit eine E-Mail-Benachrichtigung, die übersehen wurde, hier
-      // trotzdem dauerhaft sichtbar bleibt.
-      safeListPrefix('contactmsg:', 200).then((rows) => setContactMessagesArchive(rows.sort((a, b) => b.value.ts - a.value.ts)));
       fetch('/api/subscriber-count').then((r) => r.json()).then((d) => {
         if (typeof d?.count === 'number') setSubscriberCount(d.count);
       }).catch(() => {});
@@ -11212,22 +11328,6 @@ function StaffPanelView({ back }) {
         setSurveyStats({ total, avg, lowComments });
       });
       safeListPrefix('loyaltystamp:', 10).then((rows) => setRecentStamps(rows.sort((a, b) => b.value.ts - a.value.ts)));
-    }
-  }, [ok, tab]);
-  useEffect(() => {
-    if (ok && tab === 'messages') {
-      safeListPrefix('contactmsg:', 200).then((rows) => {
-        const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
-        const fresh = [];
-        rows.forEach((r) => {
-          if (r.value.ts < todayStart.getTime()) {
-            safeDeleteKey(r.key);
-          } else {
-            fresh.push(r);
-          }
-        });
-        setContactMessages(fresh.sort((a, b) => b.value.ts - a.value.ts));
-      });
     }
   }, [ok, tab]);
   useEffect(() => {
@@ -12721,28 +12821,7 @@ function StaffPanelView({ back }) {
           {tab === 'messages' && (
             <div className="px-5 sp-tab">
               <CateringInbox paused={!CATERING_ENABLED} onNewCount={setCateringNew} />
-              <div className="text-[10px] font-bold tracking-[.14em] mb-2" style={{ color: PANEL_MUTED }}>💬 NACHRICHTEN</div>
-              {contactMessages.length === 0 && (
-                <div className="text-center py-14 rounded-2xl" style={{ background: '#fff', border: '1.5px dashed #e3d5bd' }}>
-                  <div className="text-5xl mb-3 opacity-70">📭</div>
-                  <p className="text-sm font-semibold" style={{ color: '#8a7c62' }}>Noch keine Nachrichten</p>
-                </div>
-              )}
-              <div className="flex flex-col gap-2.5">
-                {contactMessages.map((m) => (
-                  <div key={m.key} className="bg-white rounded-2xl p-4" style={{ border: '1.5px solid #f0e5cf' }}>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="font-black text-sm" style={{ color: GREEN }}>{m.value.name}</span>
-                      <span className="text-[10px] font-medium" style={{ color: '#a4906c' }}>{new Date(m.value.ts).toLocaleString('de-DE')}</span>
-                    </div>
-                    {m.value.email && <div className="text-xs font-bold mb-1.5" style={{ color: ORANGE }}>✉️ {m.value.email}</div>}
-                    <p className="text-sm font-medium" style={{ color: GREEN }}>{m.value.messageDe || m.value.message}</p>
-                    {m.value.lang && m.value.lang !== 'de' && m.value.message !== m.value.messageDe && (
-                      <p className="text-xs font-medium mt-1.5 italic" style={{ color: '#a4906c' }}>Original ({m.value.lang.toUpperCase()}): {m.value.message}</p>
-                    )}
-                  </div>
-                ))}
-              </div>
+              <LiveContactInbox />
             </div>
           )}
           {tab === 'loyalty' && (
@@ -15421,5 +15500,6 @@ function AppMain() {
 
 export default function App() {
   const diag = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('lottietest');
-  return diag ? <LottieDiag /> : <AppMain />;
+  const spamDemo = new URLSearchParams(window.location.search).has('spam-preview') && import.meta.env.VITE_VERCEL_ENV !== 'production' && (window.location.hostname.endsWith('.vercel.app') || import.meta.env.DEV);
+  return spamDemo ? <ContactSpamDemo /> : diag ? <LottieDiag /> : <AppMain />;
 }
