@@ -10092,10 +10092,6 @@ function PanelToast() {
 }
 
 
-// ── Personal-Login „Soft" (Neumorphismus) ────────────────────────────────────
-// Weiche, gehobene Fläche: Schild-Kugel, PIN-Kästchen mit Cursor, weiche
-// Zifferntasten. Falscher PIN → Karte schüttelt, rot. Richtig → Häkchen, grün,
-// Fläche blendet aus. Tasten lösen beim Berühren aus (pointerdown).
 function StaffGate({ pin, pinLen, stage, keystroke, onKey, onBack, remember, setRemember, disabled, leaving, onExited, errorText }) {
   const doneRef = useRef(false);
   const reduce = useMemo(() => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } }, []);
@@ -10114,148 +10110,127 @@ function StaffGate({ pin, pinLen, stage, keystroke, onKey, onBack, remember, set
   const bad = stage === 'wrong';
   const okS = stage === 'unlocked';
   const title = bad ? (errorText || 'Falscher PIN') : okS ? 'Willkommen!' : pin.length >= pinLen ? 'Prüfe …' : 'PIN eingeben';
-  const down = (k) => (e) => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    e.preventDefault();
-    onKey(k);
+
+  const clearAll = () => {for(let i=0;i<pinLen;i++) onKey('del');};
+  const backRef = useRef(null);
+  useEffect(() => {
+    const old = document.activeElement;
+    backRef.current?.parentElement?.parentElement?.focus({preventScroll:true});
+    return () => old?.isConnected && old.focus({preventScroll:true});
+  }, []);
+  const trap = e => {
+    if(e.key==='Escape' && !disabled) {onBack(); return;}
+    if(e.key!=='Tab') return;
+    const buttons=e.currentTarget.querySelectorAll('button:enabled');
+    const end=buttons[buttons.length-1];
+    if(!end || !e.currentTarget.contains(document.activeElement) || document.activeElement===(e.shiftKey?buttons[0]:end)){
+      e.preventDefault(); (e.shiftKey?end:buttons[0])?.focus();
+    }
   };
-  const kbd = (k) => (e) => { if (e.detail === 0) onKey(k); };
-  const clearAll = (e) => { e.preventDefault(); for (let i = 0; i < pinLen; i++) onKey('del'); };
-  const SUB = { '2': 'ABC', '3': 'DEF', '4': 'GHI', '5': 'JKL', '6': 'MNO', '7': 'PQRS', '8': 'TUV', '9': 'WXYZ' };
-
   return ReactDOM.createPortal(
-    <div className={`nm${leaving ? ' nm-out' : ''}${bad ? ' nm-bad' : ''}${okS ? ' nm-ok' : ''}`} role="dialog" aria-label="Personal-Bereich entsperren">
-      <style>{`
-        @font-face { font-family: 'BK Fira'; src: url('/fonts/fira-400.woff') format('woff'); font-weight: 400; font-display: swap; }
-        @font-face { font-family: 'BK Fira'; src: url('/fonts/fira-500.woff') format('woff'); font-weight: 500; font-display: swap; }
-        @font-face { font-family: 'BK Fira'; src: url('/fonts/fira-700.woff') format('woff'); font-weight: 700; font-display: swap; }
-        .nm {
-          --bg: #e6e5e2; --hi: #ffffff; --lo: #c3c1bb; --ink: #262b28; --mute: #7d817d; --acc: #1f6a45; --bad: #d23b2e; --ok: #1f9d5a;
-          position: fixed; inset: 0; z-index: 600; height: 100dvh; display: flex; flex-direction: column; align-items: center;
-          background: radial-gradient(120% 80% at 50% 20%, #efeeeb 0%, var(--bg) 60%, #dcdbd7 100%);
-          color: var(--ink); font-family: 'BK Fira', system-ui, sans-serif; font-variant-numeric: tabular-nums;
-          -webkit-user-select: none; user-select: none; touch-action: manipulation;
-          padding: max(10px, env(safe-area-inset-top)) 14px calc(12px + env(safe-area-inset-bottom));
-          transition: opacity .5s ease, transform .55s cubic-bezier(.6,0,.25,1);
-        }
-        .nm.nm-out { opacity: 0; transform: scale(1.06); pointer-events: none; }
-        :where(.nm) button { border: 0; background-color: transparent; font: inherit; color: inherit; }
-        .nm-top { width: 100%; max-width: 420px; display: flex; align-items: center; justify-content: space-between; }
-        .nm-back { display: inline-flex; align-items: center; gap: 4px; padding: 8px 14px 8px 9px; border-radius: 999px; font: 500 14.5px 'BK Fira', sans-serif; color: var(--ink);
-          background: var(--bg); box-shadow: 5px 5px 10px var(--lo), -5px -5px 10px var(--hi); }
-        .nm-back:active { box-shadow: inset 3px 3px 6px var(--lo), inset -3px -3px 6px var(--hi); }
-        .nm-brand { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px 5px 5px; border-radius: 999px; font: 700 13px 'BK Fira', sans-serif; color: var(--acc);
-          box-shadow: inset 3px 3px 6px var(--lo), inset -3px -3px 6px var(--hi); }
-        .nm-brand img { width: 28px; height: 28px; border-radius: 50%; }
-
-        .nm-card { flex: 1; min-height: 0; width: 100%; max-width: 420px; margin-top: 14px; border-radius: 40px; padding: clamp(14px, 2.6dvh, 26px) 20px clamp(14px, 2.4dvh, 22px);
-          display: flex; flex-direction: column; align-items: center;
-          background: linear-gradient(145deg, #eceae7, #dfdeda); box-shadow: 18px 18px 36px #c6c4be, -14px -14px 30px #ffffff; }
-        .nm-bad .nm-card { animation: nmShake .42s cubic-bezier(.36,.07,.19,.97); }
-        @keyframes nmShake { 0%,100% { transform: none; } 15% { transform: translateX(-9px); } 30% { transform: translateX(8px); } 45% { transform: translateX(-6px); } 60% { transform: translateX(4px); } 80% { transform: translateX(-2px); } }
-
-        .nm-orb { width: clamp(78px, 12dvh, 104px); height: clamp(78px, 12dvh, 104px); border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-          background: linear-gradient(145deg, #f1f0ed, #d9d8d4); box-shadow: 10px 10px 22px var(--lo), -10px -10px 22px var(--hi), inset 0 0 0 6px var(--bg); color: #6c706c; transition: color .25s; }
-        .nm-orb svg { width: 38%; height: 38%; }
-        .nm-ok .nm-orb { color: var(--ok); }
-        .nm-bad .nm-orb { color: var(--bad); }
-        .nm-check { stroke-dasharray: 20; stroke-dashoffset: 20; transition: stroke-dashoffset .35s ease .05s; }
-        .nm-ok .nm-check { stroke-dashoffset: 0; }
-
-        .nm-title { margin-top: clamp(10px, 2dvh, 18px); font-size: clamp(22px, 3.4dvh, 28px); font-weight: 700; letter-spacing: -.01em; text-align: center; min-height: 1.2em; }
-        .nm-bad .nm-title { color: var(--bad); }
-        .nm-ok .nm-title { color: var(--ok); }
-        .nm-sub { font-size: 14px; color: var(--mute); margin-top: 3px; text-align: center; }
-
-        .nm-boxes { display: flex; gap: clamp(7px, 2.2vw, 11px); margin-top: clamp(12px, 2.2dvh, 20px); }
-        .nm-box { width: clamp(40px, 11vw, 50px); height: clamp(48px, 7dvh, 58px); border-radius: 14px; position: relative; display: flex; align-items: center; justify-content: center;
-          background: var(--bg); box-shadow: inset 4px 4px 8px var(--lo), inset -4px -4px 8px var(--hi); transition: box-shadow .15s; }
-        .nm-box.cur { box-shadow: inset 4px 4px 8px var(--lo), inset -4px -4px 8px var(--hi), 0 0 0 2px rgba(31,106,69,.55); }
-        .nm-box.cur::after { content: ''; width: 2px; height: 42%; border-radius: 2px; background: var(--acc); animation: nmCaret 1s steps(1) infinite; }
-        @keyframes nmCaret { 50% { opacity: 0; } }
-        .nm-dot { width: 13px; height: 13px; border-radius: 50%; background: var(--ink); animation: nmDot .18s cubic-bezier(.3,1.6,.5,1); }
-        @keyframes nmDot { from { transform: scale(.2); } to { transform: scale(1); } }
-        .nm-bad .nm-dot { background: var(--bad); }
-        .nm-ok .nm-dot { background: var(--ok); }
-        .nm-ok .nm-box { box-shadow: inset 4px 4px 8px var(--lo), inset -4px -4px 8px var(--hi), 0 0 0 2px rgba(31,157,90,.5); }
-
-        .nm-rem { display: flex; align-items: center; gap: 10px; margin-top: clamp(10px, 2dvh, 18px); min-height: 36px; }
-        .nm-sw { display: inline-flex; align-items: center; gap: 9px; font: 500 14px 'BK Fira', sans-serif; color: var(--mute); }
-        .nm-track { width: 46px; height: 26px; border-radius: 999px; position: relative; flex-shrink: 0; background: var(--bg); box-shadow: inset 3px 3px 6px var(--lo), inset -3px -3px 6px var(--hi); }
-        .nm-knob { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: linear-gradient(145deg, #f4f3f0, #dcdbd7); box-shadow: 2px 2px 5px var(--lo), -1px -1px 3px var(--hi); transition: transform .2s cubic-bezier(.3,1.4,.5,1), background .2s; }
-        .nm-sw[aria-checked="true"] { color: var(--ink); }
-        .nm-sw[aria-checked="true"] .nm-knob { transform: translateX(20px); background: var(--acc); }
-        .nm-seg { display: flex; gap: 4px; padding: 3px; border-radius: 12px; box-shadow: inset 3px 3px 6px var(--lo), inset -3px -3px 6px var(--hi); }
-        .nm-seg button { padding: 5px 9px; border-radius: 9px; font: 500 12.5px 'BK Fira', sans-serif; color: var(--mute); }
-        .nm-seg button[aria-pressed="true"] { color: var(--acc); font-weight: 700; background: var(--bg); box-shadow: 3px 3px 6px var(--lo), -3px -3px 6px var(--hi); }
-
-        .nm-keys { margin-top: auto; padding-top: clamp(8px, 1.6dvh, 14px); width: 100%; max-width: 330px; display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(10px, 1.7dvh, 16px) clamp(14px, 4.5vw, 20px); }
-        .nm-key { height: clamp(52px, 7.6dvh, 66px); border-radius: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--ink);
-          background: linear-gradient(145deg, #efeeeb, #dcdbd7); box-shadow: 6px 6px 12px var(--lo), -6px -6px 12px var(--hi);
-          transition: box-shadow .08s, transform .08s; -webkit-tap-highlight-color: transparent; }
-        .nm-key b { font-size: clamp(24px, 3.6dvh, 30px); font-weight: 500; line-height: 1; }
-        .nm-key small { font-size: 9.5px; font-weight: 700; letter-spacing: .14em; color: var(--mute); margin-top: 3px; min-height: 11px; }
-        .nm-key:active { box-shadow: inset 4px 4px 8px var(--lo), inset -4px -4px 8px var(--hi); transform: scale(.97); }
-        .nm-key.fn { color: #6c706c; }
-        .nm-key.fn.clr { color: var(--acc); font-size: 13px; font-weight: 700; }
-        .nm-key:disabled { opacity: .5; }
-        .nm :focus-visible { outline: 3px solid var(--acc); outline-offset: 3px; }
-        @media (prefers-reduced-motion: reduce) { .nm, .nm * { animation: none !important; transition: none !important; } .nm.nm-out { transform: none; } }
-      `}</style>
-
-      <div className="nm-top">
-        <button className="nm-back" onClick={onBack} disabled={disabled}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6" /></svg>
-          Website
-        </button>
-        <span className="nm-brand"><img src={LOGO_ICON} alt="" />Bodrum Kebap</span>
+    <div className={'bkGate'+(bad?' wrong':okS?' good':'')+(leaving?' leaving':'')} role="dialog" aria-modal="true" aria-label="Personal-Bereich" onKeyDown={trap}>
+    <style>{`
+      @font-face{font-family:GateFira;src:url('/fonts/fira-400.woff');font-weight:400;font-display:swap}
+      @font-face{font-family:GateFira;src:url('/fonts/fira-500.woff');font-weight:500;font-display:swap}
+      @font-face{font-family:GateFira;src:url('/fonts/fira-700.woff');font-weight:700;font-display:swap}
+      .bkGate{position:fixed;inset:0;z-index:2147483646;display:flex;overflow:auto;overscroll-behavior:contain;background:radial-gradient(ellipse at 38% 30%,#225a4b,#082e27 68%,#05221e);color:#103b30;font:400 16px/1.3 GateFira,system-ui,sans-serif;--accent:#ee752e;--key:clamp(47px,7.6dvh,67px);padding:max(18px,env(safe-area-inset-top)) 16px max(18px,env(safe-area-inset-bottom));isolation:isolate}
+      .bkGate *,.bkGate{box-sizing:border-box}
+      .bkGate button{font:inherit;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-tap-highlight-color:transparent;border:0;color:inherit;padding:0;background:none;display:flex;align-items:center;justify-content:center;transition:background .16s,transform .12s}
+      .bkGate button:disabled{cursor:default}
+      .bkGate button:focus-visible{outline:3px solid #f4863b;outline-offset:3px}
+      .bkGate .shell{margin:auto;position:relative;width:min(100%,412px);background:#143f36;box-shadow:0 30px 85px #001c1970,0 0 0 1px #ffffff20;border-radius:30px;overflow:hidden;flex:none;animation:bkArrive .36s ease-out}
+      .bkGate .coast{position:relative;height:clamp(142px,25dvh,222px);background:linear-gradient(#0b3534 0%,#24615c 36%,#ed9760 72%,#ffd383);overflow:hidden}
+      .bkGate .scene{position:absolute;bottom:0;width:100%;height:100%;left:0}
+      .bkGate .brand{position:absolute;display:flex;gap:10px;align-items:center;justify-content:center;top:18px;left:0;right:0;color:white;font-size:16px;letter-spacing:.045em;font-weight:700;line-height:1.15}
+      .bkGate .brand img{background:#ff822e;width:42px;height:42px;border-radius:50%}
+      .bkGate .brand span{display:block;color:#ffca88;letter-spacing:.34em;font-size:10px;margin-top:4px}
+      .bkGate .back{position:absolute;top:17px;left:16px;width:44px;height:44px;border-radius:50%;background:#092c2b66;color:white;border:1px solid #ffffff47}
+      .bkGate .panel{position:relative;background:#faf8f1;border-radius:26px 26px 0 0;margin-top:-22px;text-align:center;padding:33px clamp(18px,6vw,34px) 18px}
+      .bkGate .seal{position:absolute;top:-26px;left:50%;transform:translateX(-50%);width:53px;height:53px;border-radius:50%;display:grid;place-items:center;background:#123d32;border:4px solid #faf8f1;color:#ffbf78}
+      .bkGate .eyebrow{font-size:11px;letter-spacing:.19em;font-weight:700;color:#597166;text-transform:uppercase}
+      .bkGate .prompt{font-size:clamp(24px,3.8dvh,31px);letter-spacing:-.04em;font-weight:700;margin:4px 0 0;line-height:1.15;overflow-wrap:anywhere}
+      .bkGate .dots{display:flex;justify-content:center;gap:16px;align-items:center;height:clamp(45px,7.3dvh,65px)}
+      .bkGate .dots i{border-radius:50%;width:14px;height:14px;border:2px solid #b1bdb5}
+      .bkGate .dots .next{border-color:var(--accent);box-shadow:0 0 0 4px #f57a241c}
+      .bkGate .dots .filled{background:#164a3a;border-color:#164a3a;animation:bkDot .18s ease-out}
+      .bkGate .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(7px,1.3dvh,12px)}
+      .bkGate .digit,.bkGate .action{height:var(--key);font-size:27px;font-weight:500;border-radius:17px}
+      .bkGate .digit{background:white;border:1px solid #dfe4dc;box-shadow:0 3px 4px #143d3010,0 1px 0 #dce1d8}
+      .bkGate .action{font-size:14px;color:#245a47}
+      .bkGate .action:disabled{color:#86978d}
+      @media(hover:hover){.bkGate .digit:enabled:hover,.bkGate .action:enabled:hover{background:#e5eee7}.bkGate .back:hover{background:#0b302e}}
+      .bkGate .pad button:enabled:active{transform:scale(.94);background:#164736;color:#fff}
+      .bkGate .options{border-top:1px solid #dbe1d8;margin-top:clamp(9px,2dvh,18px);padding-top:7px}
+      .bkGate .keep{width:100%;font-size:15px;justify-content:space-between;min-height:44px;font-weight:500}
+      .bkGate .track{border-radius:15px;background:#ccd5cd;padding:3px;width:46px;transition:background .2s}
+      .bkGate .track:before{content:'';display:block;width:21px;height:21px;background:white;border-radius:50%;box-shadow:0 1px 4px #143c3040;transition:transform .2s}
+      .bkGate [aria-checked=true] .track{background:#156047}
+      .bkGate [aria-checked=true] .track:before{transform:translateX(19px)}
+      .bkGate .times{background:#e8ede6;padding:3px;border-radius:14px;display:flex}
+      .bkGate .times button{flex:1;min-height:40px;font-size:14px;font-weight:500;border-radius:11px}
+      .bkGate .times [aria-pressed=true]{color:white;background:#174938}
+      .bkGate.wrong .prompt{color:#aa362a;font-size:21px}.bkGate.wrong .dots{animation:bkShake .3s}.bkGate.wrong .dots i{background:#be4939;border-color:#be4939}
+      .bkGate.good .seal{background:#217349;color:white}.bkGate.leaving{opacity:0;transition:opacity .45s}
+      @keyframes bkArrive{from{opacity:0;transform:translateY(12px)}}
+      @keyframes bkDot{from{transform:scale(.6)}70%{transform:scale(1.2)}}
+      @keyframes bkShake{25%,75%{transform:translateX(-6px)}50%{transform:translateX(6px)}}
+      @media(max-width:500px){.bkGate{padding:0;background:#faf8f1}.bkGate .shell{width:100%;min-height:100%;border-radius:0;background:#faf8f1}.bkGate .coast{height:calc(clamp(148px,28dvh,275px) + env(safe-area-inset-top))}.bkGate .brand,.bkGate .back{margin-top:env(safe-area-inset-top)}.bkGate .panel{padding-bottom:max(12px,env(safe-area-inset-bottom))}}
+      @media(min-width:800px){.bkGate .shell{display:grid;grid-template-columns:1fr 410px;max-width:930px;width:92vw}.bkGate .coast{height:auto}.bkGate .scene{height:64%;width:122%;left:-11%}.bkGate .panel{margin:0;border-radius:0;padding:40px 38px 26px}.bkGate .seal{position:static;transform:none;margin:0 auto 14px;border:0}.bkGate .brand{top:19%;font-size:25px;flex-direction:column;text-align:center;gap:16px}.bkGate .brand img{width:78px;height:78px}.bkGate .brand span{font-size:13px;margin-top:7px}.bkGate .back{top:24px;left:24px}}
+      @media(max-height:740px){.bkGate{--key:48px}.bkGate .coast{max-height:160px}.bkGate .panel{padding-top:28px;padding-bottom:10px}.bkGate .dots{height:43px}.bkGate .pad{gap:7px}.bkGate .options{margin-top:9px;padding-top:3px}.bkGate .brand{top:10px}.bkGate .back{top:9px}}
+      @media(min-width:800px) and (max-height:740px){.bkGate .coast{max-height:none}.bkGate .brand{top:13%}}
+      @media(max-height:600px) and (max-width:500px){.bkGate .coast{height:134px}.bkGate .brand img{width:32px}.bkGate .brand{font-size:14px}.bkGate .back{top:4px}.bkGate .dots{height:37px}}
+      @media(prefers-reduced-motion:reduce){.bkGate,.bkGate *,.bkGate *:before{animation:none!important;transition:none!important}}
+    `}</style>
+    <div className="shell" tabIndex={-1} style={{outline:"none"}}>
+      <div className="coast">
+        <svg className="scene" viewBox="0 0 420 230" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="bkSea" x2="0" y2="1"><stop stopColor="#629589"/><stop offset="1" stopColor="#103f3a"/></linearGradient>
+            <radialGradient id="bkGlow"><stop stopColor="#ffba63"/><stop offset="1" stopColor="#ffb468" stopOpacity="0"/></radialGradient>
+          </defs>
+          <circle cx="221" cy="146" r="95" fill="url(#bkGlow)"/>
+          <circle cx="221" cy="146" r="32" fill="#ffe5a0"/>
+          <path fill="#947967" d="M0 143L84 119 141 142 154 141 199 154 226 153 261 143 272 143 316 120 420 101V170H0Z"/>
+          <path fill="#426d65" d="M0 115L108 145 146 146 183 158H247L277 150 309 143 361 118 420 121V177H0Z"/>
+          <path fill="url(#bkSea)" d="M0 158H420V230H0Z"/>
+          {[65,44,55,33,45,20,29,12].map((w,i)=><rect key={i} x={221-w/2+Math.sin(i*7)*6} y={159+i*3.4} width={w} height="1.6" rx="1" fill="#ffd491"/>)}
+          <g fill="none" stroke="#193f3a" strokeWidth="1.6" strokeLinecap="round"><path d="M142 103q6-1 10 4 2-6 10-7m8-11q4-1 7 3 2-4 7-5m-51 26q4-1 6 2 2-4 6-4"/></g>
+          <path fill="#214d42" d="M0 119Q70 126 116 163L160 179 0 201ZM420 113L327 150 288 168 265 171 420 186Z"/>
+          {[[316,141,25],[337,134,33],[359,126,30],[388,117,34],[295,153,23],[326,152,29],[355,144,31],[382,140,41],[12,142,36],[40,149,36],[98,156,25],[119,164,18]].map(([x,y,w],i)=><g key={i} transform={`translate(${x} ${y})`}><rect width={w} height="21" fill={i%2?'#ffe9c3':'#fff6df'}/><path d={`M${w*.65} 0l${w*.35} 3v18h-${w*.35}z`} fill="#91ada0"/><path stroke="#24616c" strokeWidth="3" d="M4 5v5m6-5v5"/></g>)}
+          <g transform="translate(82 126)">
+            <path fill="#fff3d3" d="M-12 0H12L16 43H-16Z"/><path fill="#a2b9a7" d="M4 0h8l4 43H6Z"/><path fill="#c15f32" d="M-15 0L0-16 15 0Z"/><path fill="#17453d" d="M-5 43V31q5-7 10 0v12Z"/>
+            {Array.from({length:8},(_,i)=><g key={i} transform={`rotate(${i*45+20})`}><path d="M0 0V-35" stroke="#214239" strokeWidth="1.4"/><path d="M0-32L9-30 0-8Z" fill="#ffefc9"/></g>)}<circle r="3" fill="#173a32"/>
+          </g>
+          <path fill="#fff1d2" d="M260 146v25h-12Zm2 5v20h8Z"/><path fill="#173e39" d="M245 173h28l-5 4h-18Z"/>
+          <path fill="#123d34" d="M0 155Q78 145 153 192L0 214ZM420 141Q393 162 356 165L301 176 420 210Z"/>
+          {[[9,183,97],[30,174,62],[52,180,40],[395,181,90],[375,181,53],[362,184,39],[415,178,65]].map(([x,y,h],i)=><path key={i} transform={`translate(${x} ${y}) scale(${h/80})`} fill="#092f29" d="M-3 0V-13Q-18-22 0-80Q18-22 3-13V0Z"/>)}
+          <path fill="#0b302b" d="M0 168Q62 165 147 207L204 222Q310 205 351 183L420 161V230H0Z"/>
+        </svg>
+        <div className="brand"><img src={LOGO_ICON} alt=""/><div>BODRUM KEBAP<span>VECHTA</span></div></div>
+        <button ref={backRef} className="back" onClick={onBack} disabled={disabled} aria-label="Zurück zur Website"><ArrowLeft size={21}/></button>
       </div>
-
-      <div className="nm-card">
-        <div className="nm-orb" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.2 7.5 9.5 4.4-1.3 7.5-4.9 7.5-9.5V6z" />
-            <path className="nm-check" d="m8.5 12 2.5 2.5 4.5-5" />
-          </svg>
-        </div>
-        <div className="nm-title" aria-live="polite">{title}</div>
-        <div className="nm-sub">Personal-Bereich · {pinLen}-stelliger PIN</div>
-
-        <div className="nm-boxes" aria-hidden="true">
-          {Array.from({ length: pinLen }).map((_, i) => (
-            <span key={i} className={`nm-box${i === pin.length && !okS && !disabled ? ' cur' : ''}`}>{i < pin.length && <span className="nm-dot" />}</span>
-          ))}
-        </div>
-
-        <div className="nm-rem">
-          <button className="nm-sw" role="switch" aria-checked={remOn} onClick={() => setRemember(remOn ? null : '1h')} disabled={disabled}>
-            <span className="nm-track"><span className="nm-knob" /></span>
-            Angemeldet bleiben
-          </button>
-          {remOn && (
-            <div className="nm-seg" role="group" aria-label="Wie lange angemeldet bleiben">
-              {REMEMBER_OPTS.map((o) => <button key={o.id} aria-pressed={remember === o.id} onClick={() => setRemember(o.id)} disabled={disabled}>{o.label}</button>)}
-            </div>
-          )}
-        </div>
-
-        <div className="nm-keys">
-          {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clr', '0', 'del'].map((k) => {
-            if (k === 'clr') return <button key={k} className="nm-key fn clr" onPointerDown={clearAll} disabled={disabled || !pin.length} aria-label="Alles löschen" style={!pin.length ? { visibility: 'hidden' } : undefined}>Löschen</button>;
-            if (k === 'del') return (
-              <button key={k} className="nm-key fn" onPointerDown={down(k)} onClick={kbd(k)} disabled={disabled || !pin.length} aria-label="Letzte Ziffer löschen" style={!pin.length ? { visibility: 'hidden' } : undefined}>
-                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7z" /><path d="m12.5 9.5 5 5m0-5-5 5" /></svg>
-              </button>
-            );
-            return <button key={k} className="nm-key" onPointerDown={down(k)} onClick={kbd(k)} disabled={disabled} aria-label={k}><b>{k}</b><small>{SUB[k] || ''}</small></button>;
+      <div className="panel">
+        <div className="seal" aria-hidden="true"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{okS?<path d="M4 12l5 5L20 6"/>:<><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></>}</svg></div>
+        <div className="eyebrow">Personal-Bereich</div>
+        <div className="prompt" role="status">{title}</div>
+        <div className="dots" role="img" aria-label={`${pin.length} von ${pinLen} Ziffern eingegeben`}>{Array.from({length:pinLen},(_,i)=><i key={i} className={i<pin.length?'filled':i===pin.length&&!disabled?'next':''}/>)}</div>
+        <div className="pad">
+          {['1','2','3','4','5','6','7','8','9','clr','0','del'].map(k=>{
+            const clear=k==='clr', del=k==='del', action=clear||del;
+            return <button key={k} className={action?'action':'digit'} disabled={disabled||(action&&!pin.length)} aria-label={clear?'Alles löschen':del?'Letzte Ziffer löschen':k} onClick={clear?clearAll:()=>onKey(k)}>
+              {clear?'Löschen':del?<svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5h11q2 0 2 2v10q0 2-2 2H9l-7-7zM12 10l5 5m0-5-5 5"/></svg>:k}
+            </button>;
           })}
         </div>
+        <div className="options">
+          <button className="keep" role="switch" aria-checked={remOn} onClick={()=>setRemember(remOn?null:'1h')} disabled={disabled}>Angemeldet bleiben<span className="track"/></button>
+          {remOn&&<div className="times" role="group" aria-label="Anmeldedauer">{REMEMBER_OPTS.map(o=><button key={o.id} aria-pressed={remember===o.id} onClick={()=>setRemember(o.id)} disabled={disabled}>{o.label}</button>)}</div>}
+        </div>
       </div>
-    </div>,
-    document.body
+    </div>
+    </div>,document.body
   );
 }
-
 
 function SettingsRow({ id, icon, title, sub, openId, setOpenId, children }) {
   const isOpen = openId === id;
