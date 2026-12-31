@@ -3982,7 +3982,7 @@ function getAssistantReply(qRaw, lang) {
   if (has('steak', 'steakfleisch')) {
     return { intent: 'steak', text: ar('steakAvailability', lang) };
   }
-  if (has('karte', 'kredit', 'ec-karte', 'kartenzahlung', 'card', 'kart ile', 'kart mı', 'kartla', 'bargeld', 'bar bezahl', 'bar zahlen', 'nakit', 'cash', 'kontaktlos', 'contactless', 'girocard')) {
+  if (!has('speisekarte', 'menükarte') && has('karte', 'kredit', 'ec-karte', 'kartenzahlung', 'card', 'kart ile', 'kart mı', 'kartla', 'bargeld', 'bar bezahl', 'bar zahlen', 'nakit', 'cash', 'kontaktlos', 'contactless', 'girocard')) {
     return { intent: 'payment', text: ar('paymentYes', lang) };
   }
   if (has('whatsapp', 'whats app', 'whatsap', 'watsapp', 'wattsapp') && !orderingEnabled()) {
