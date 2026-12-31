@@ -4,6 +4,7 @@
 // Nur bekannte Bereiche sind erlaubt, "secret:*" niemals.
 import { kvSet, kvDelete, verifyToken, readBody } from './_lib/staff.js';
 import { handleLoyalty } from './_lib/loyalty.js';
+import { handleContact } from './_lib/contact.js';
 
 const ALLOWED = /^(siteconfig|tischphoto|spincode|weeklyreport|order|grouporder|analytics|heartbeat|langday|wish|contactmsg|cateringreq|survey):[^\s]{1,200}$/;
 const FORBIDDEN_KEYS = new Set(['siteconfig:staffPin', 'siteconfig:ownerDevicePassword']);
@@ -11,6 +12,11 @@ const FORBIDDEN_KEYS = new Set(['siteconfig:staffPin', 'siteconfig:ownerDevicePa
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   const body = readBody(req);
+  if (typeof body.contact === 'string') {
+    res.setHeader('Cache-Control', 'no-store');
+    const [status, json] = await handleContact(req, body);
+    return res.status(status).json(json);
+  }
   // Stempelkarte: eigene Aktionen (teils ohne Login), siehe _lib/loyalty.js.
   // Läuft über diesen Endpunkt, weil der Hobby-Plan max. 12 Funktionen erlaubt.
   if (typeof body.loyalty === 'string') {

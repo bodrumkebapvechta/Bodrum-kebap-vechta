@@ -12,6 +12,7 @@
 // (siehe OneSignal.User.addTag im Frontend), nicht an alle Abonnenten.
 
 import { kvSet } from './_lib/staff.js';
+import { cleanupContacts } from './_lib/contact.js';
 import { pushText } from './_lib/push-texts.js';
 import { isOpenTodayBerlin } from './_lib/loyalty.js';
 
@@ -49,6 +50,10 @@ async function sendToCode(REST_API_KEY, code, textKey, vars) {
 }
 
 export default async function handler(req, res) {
+  // Daily contact retention cleanup only for authenticated production cron.
+  if (process.env.CRON_SECRET && req.headers?.authorization === 'Bearer ' + process.env.CRON_SECRET) {
+    try { await cleanupContacts(); } catch { console.warn('[contact] scheduled cleanup unavailable'); }
+  }
   const REST_API_KEY = process.env.ONESIGNAL_REST_API_KEY;
   if (!REST_API_KEY) {
     return res.status(500).json({ error: 'ONESIGNAL_REST_API_KEY ist auf dem Server nicht konfiguriert' });
