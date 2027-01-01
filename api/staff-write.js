@@ -1,3 +1,4 @@
+import { handleRecovery } from './_lib/card-recovery.js';
 // POST /api/staff-write  { token, op: 'set'|'delete', key, value }
 //                   oder { loyalty: '<aktion>', ... }  (Stempelkarte)
 // Schreibt/löscht im Namen des eingeloggten Personals mit dem Service-Role-Key.
@@ -12,6 +13,11 @@ const FORBIDDEN_KEYS = new Set(['siteconfig:staffPin', 'siteconfig:ownerDevicePa
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   const body = readBody(req);
+  if (typeof body.recovery === 'string') {
+    res.setHeader('Cache-Control', 'no-store');
+    const [status, json] = await handleRecovery(req, body);
+    return res.status(status).json(json);
+  }
   if (typeof body.contact === 'string') {
     res.setHeader('Cache-Control', 'no-store');
     const [status, json] = await handleContact(req, body);

@@ -1,3 +1,4 @@
+import { Rescue,Backup,AuthorizeBackup,lostCard,words as recoveryWords } from './Recovery.jsx';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import ReactDOM from 'react-dom';
 import {
@@ -3904,6 +3905,7 @@ function nextCampaignHint(lang) {
 }
 
 function getAssistantReply(qRaw, lang) {
+  if(lostCard(qRaw))return {intent:'cardhelp',text:recoveryWords(lang)[27]};
   const q = qRaw.toLowerCase().trim();
   const now = new Date();
   const status = getOpenStatus(now);
@@ -4162,6 +4164,7 @@ function RobotFace() {
 }
 
 function AIAssistant() {
+  const [helpCard,setHelpCard]=useState(false);
   const { lang, t, go } = React.useContext(LangContext);
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState([]);
@@ -4241,7 +4244,7 @@ function AIAssistant() {
         catKey = it.catKey;
       }
     }
-    logEvent('assistant_' + intent, { q: q.slice(0, 200) });
+    logEvent('assistant_' + intent, { q: intent==='cardhelp'?'Code vergessen':q.replace(/BK-?[A-Z0-9]{4}\b|\S+@\S+|\b\d{6,8}\b/gi,'…').slice(0,200) });
     setInput('');
     if (intent !== 'fallback') {
       // Kurzes "schreibt…", damit die Antwort natürlicher wirkt (max. ~1 s)
@@ -4289,6 +4292,7 @@ function AIAssistant() {
   const chips = [ar('chipOpen', lang), ar('chipRecommend', lang), ar('chipAddress', lang)];
   const speechSupported = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
 
+  if(helpCard)return <LoyaltyModal rescueFirst lang={lang} t={t} onClose={()=>setHelpCard(false)}/>;
   return (
     <>
       <style>{`
@@ -4337,7 +4341,8 @@ function AIAssistant() {
                     <button onClick={() => speakText(m.text, m.lang || lang)} className="flex-shrink-0 opacity-60" title="Vorlesen">🔊</button>
                   )}
                 </div>
-                {m.from === 'bot' && m.intent === 'sponsor' && (
+                {m.from==='bot'&&m.intent==='cardhelp'&&<button style={{display:'block',background:'#ffda81',color:'#113b2c',fontWeight:700,padding:'12px 14px',borderRadius:14,marginTop:10}} onClick={()=>{setOpen(false);setHelpCard(true)}}>{recoveryWords(m.lang||lang)[1]} →</button>}
+                  {m.from === 'bot' && m.intent === 'sponsor' && (
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     <button
                       onClick={() => { setOpen(false); go('home'); setTimeout(() => { try { document.getElementById('kontakt')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch {} }, 350); }}
@@ -5094,7 +5099,18 @@ function TuesdayWheelModal({ t, onClose }) {
   );
 }
 
-function LoyaltyModal({ lang, t, onClose }) {
+function LoyaltyModal({ lang, t, onClose, rescueFirst=false }) {
+  const [storageWarning, storageWarn] = useState(false);
+  const [previous, rememberStep] = useState('intro');
+  const restoreExisting = async c => {
+    if(!/^BK-[A-Z0-9]{4}$/.test(c)) return false;
+    const savedCard=await getLoyaltyCard(c);
+    if(!savedCard) return false;
+    try{localStorage.setItem('bk_loyalty_code',c);storageWarn(false)}catch{storageWarn(true)}
+    setCode(c);setCard(savedCard);setJustCreated(false);setMode('view');setInputValue('');setInputError('');
+    setShowSurvey(false);setBdaySaved(false);setBdayDay('');setBdayMonth('');setInfoOpen(false);
+    setStep('card');tagDevice(c);return true;
+  };
   const [step, setStep] = useState('loading'); // loading | intro | setup | card
   const [code, setCode] = useState(null);
   const [card, setCard] = useState(null);
@@ -5188,10 +5204,11 @@ function LoyaltyModal({ lang, t, onClose }) {
   // Wiederkehrende Nutzer: Code bereits gespeichert → direkt zur Karte, ohne
   // Erklär-Assistent. Neue Nutzer: erst die Erklärung, dann Karte einrichten.
   useEffect(() => {
+    if(rescueFirst){setStep('rescue');return}
     let saved = null;
     try { saved = localStorage.getItem('bk_loyalty_code'); } catch {}
     if (saved) {
-      loadCode(saved);
+      restoreExisting(saved).then(found=>{if(!found)setStep('rescue')}).catch(()=>setStep('offline'));
     } else {
       setStep('intro');
     }
@@ -5291,10 +5308,12 @@ function LoyaltyModal({ lang, t, onClose }) {
           <div className="text-center py-6">
             <div className="text-4xl mb-3">🎟️</div>
             <p className="text-sm font-bold leading-relaxed mb-4" style={{ color: '#a89878' }}>{t('loyaltyOffline')}</p>
-            <button onClick={() => { setStep('loading'); let sv = null; try { sv = localStorage.getItem('bk_loyalty_code'); } catch {} if (sv) loadCode(sv); else setStep('intro'); }} className="px-5 py-2.5 rounded-full font-bold text-sm" style={{ background: GOLD, color: GREEN }}>↻</button>
+            <button onClick={() => { setStep('loading'); let sv = null; try { sv = localStorage.getItem('bk_loyalty_code'); } catch {} if (sv) restoreExisting(sv).then(ok=>{if(!ok)setStep('rescue')}).catch(()=>setStep('offline')); else setStep('intro'); }} className="px-5 py-2.5 rounded-full font-bold text-sm" style={{ background: GOLD, color: GREEN }}>↻</button>
           </div>
         )}
 
+        {step === 'rescue' && <Rescue lang={lang} restore={restoreExisting} back={()=>setStep(previous)}/>}
+        {['intro','setup','offline'].includes(step) && mode!=='custom' && <button type="button" className="w-full font-bold text-sm py-3 mb-2 underline" style={{color:GOLD}} onClick={()=>{rememberStep(step);setStep('rescue')}}>{recoveryWords(lang)[0]}</button>}
         {step === 'intro' && (
           <div>
             <p className="text-xs font-medium mb-4" style={{ color: '#a89878' }}>{t('loyaltyNoPhone')}</p>
@@ -5479,6 +5498,9 @@ function LoyaltyModal({ lang, t, onClose }) {
               </div>
             )}
             <p className="text-xs text-center font-medium mb-3" style={{ color: '#a89878' }}>{t('showCodeForStamp')}</p>
+              {storageWarning&&<p role="alert" style={{color:GOLD}}>{recoveryWords(lang)[26]}</p>}
+              <Backup key={code} code={code} lang={lang}/>
+              <button type="button" style={{color:GOLD}} className="text-sm underline py-2" onClick={()=>{rememberStep('card');setStep('rescue')}}>{recoveryWords(lang)[0]}</button>
 
             {!card?.birthday && (
               <div className="rounded-2xl p-4 mb-4" style={{ background: 'rgba(255,255,255,.05)' }}>
@@ -10669,6 +10691,7 @@ function LoyaltyAdminPanel() {
       {result && result !== 'notfound' && (
         <div className="rounded-2xl p-4" style={{ background: '#f7f0e2' }}>
           <div className="text-center font-black text-lg tracking-widest mb-2" style={{ color: GREEN }}>{result.code}</div>
+          <AuthorizeBackup code={result.code} key={result.code} token={getStaffToken}/>
           <div className="flex justify-center gap-1 mb-3">
             {Array.from({ length: LOYALTY_TARGET }).map((_, i) => (
               <div key={i === newStampIdx ? `n${i}-${result.card.stamps}` : i} className="w-6 h-6 rounded-full flex items-center justify-center text-xs" style={{ background: i < result.card.stamps ? GOLD : '#fff', border: '1px solid #e3d5bd', animation: i === newStampIdx ? 'spStamp .55s cubic-bezier(.3,1.5,.5,1) both' : 'none' }}>
@@ -12673,7 +12696,7 @@ function StaffPanelView({ back }) {
                     const key = v.value.event.replace('assistant_', '');
                     byIntent[key] = (byIntent[key] || 0) + 1;
                   });
-                  const intentLabels = { yogurt: '🥣 Joghurtsoße', hours: '🕐 Öffnungszeiten', address: '📍 Adresse', phone: '📞 Telefon', halal: '☪️ Halal', allergen: 'ⓘ Allergene', order: '🥙 Bestellung', delivery: '🚫 Lieferung', payment: '💳 Zahlung', steak: '🥩 Steak', recommend: '🎲 Empfehlung', menu: '📋 Speisekarte', item: '🍽️ Artikel-Suche', category: '🍕 Kategorie-Frage', joppie: '🥫 Joppiesauce', campaign: '🔥 Aktion empfohlen (lief gerade)', campaign_info: '💡 Aktionen erfragt', budget: '💶 Budget-Frage', bubble_click: '💬 Aktions-Blase angetippt', diet: '🌱 Ernährung/Allergene', new: '✨ Was ist neu?', soldout: '😕 Ausverkauft-Artikel gefragt', fallback: '🤔 Nicht verstanden' };
+                  const intentLabels = { cardhelp:'Karte wiederfinden', yogurt: '🥣 Joghurtsoße', hours: '🕐 Öffnungszeiten', address: '📍 Adresse', phone: '📞 Telefon', halal: '☪️ Halal', allergen: 'ⓘ Allergene', order: '🥙 Bestellung', delivery: '🚫 Lieferung', payment: '💳 Zahlung', steak: '🥩 Steak', recommend: '🎲 Empfehlung', menu: '📋 Speisekarte', item: '🍽️ Artikel-Suche', category: '🍕 Kategorie-Frage', joppie: '🥫 Joppiesauce', campaign: '🔥 Aktion empfohlen (lief gerade)', campaign_info: '💡 Aktionen erfragt', budget: '💶 Budget-Frage', bubble_click: '💬 Aktions-Blase angetippt', diet: '🌱 Ernährung/Allergene', new: '✨ Was ist neu?', soldout: '😕 Ausverkauft-Artikel gefragt', fallback: '🤔 Nicht verstanden' };
                   const intentOrder = Object.entries(byIntent).sort((a, b) => b[1] - a[1]);
                   const unrecognized = assistantEvents
                     .filter((v) => v.value.event === 'assistant_fallback' && v.value.q)
