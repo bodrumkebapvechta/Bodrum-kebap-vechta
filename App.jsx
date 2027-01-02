@@ -1,3 +1,7 @@
+import { VoiceButton } from './VoiceButton.jsx';
+import { TeamInbox,Forward } from './TeamInbox.jsx';
+import { classify,words as assistantWords } from './AssistantLogic.js';
+import { menuReply } from './MenuAI.js';
 import { Rescue,Backup,AuthorizeBackup,lostCard,words as recoveryWords } from './Recovery.jsx';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import ReactDOM from 'react-dom';
@@ -3819,31 +3823,9 @@ function ar(key, lang) { return withCallNumber(ASSISTANT_R[key][lang] || ASSISTA
 const assistantPrice = (it) => it.price ?? it.priceSmall ?? 0;
 const assistantPool = () => ALL_MENU_ITEMS.filter((it) => it.catKey !== 'getraenke' && !/^Portion /.test(it.name) && (!it.weekend || isWeekendDay()));
 const assistantLine = (it, lang) => `• ${it.number ? `#${it.number} ` : ''}${mx(it.name, lang)} – ${formatItemPriceText(it)}`;
-function budgetReply(q, lang) {
-  const m1 = q.match(/(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:€|euro|eur\b|avro|evro)/);
-  const m2 = q.match(/(?:unter|bis|budget|bütçe|under|below|max|onder|poniżej|nën|sub)\s*(\d{1,3}(?:[.,]\d{1,2})?)/);
-  const raw = (m1 && m1[1]) || (m2 && m2[1]);
-  if (!raw) return null;
-  const max = parseFloat(raw.replace(',', '.'));
-  if (!(max >= 2 && max <= 150)) return null;
-  const pool = assistantPool();
-  const fits = pool.filter((it) => assistantPrice(it) > 0 && assistantPrice(it) <= max).sort((a, b) => assistantPrice(b) - assistantPrice(a));
-  if (!fits.length) {
-    const min = Math.min(...pool.map(assistantPrice).filter((v) => v > 0));
-    return { intent: 'budget', text: ar('budgetNone', lang).replace('{max}', fmt(max)).replace('{min}', fmt(min)) };
-  }
-  const shown = fits.slice(0, 6);
-  let text = `${ar('budgetList', lang).replace('{max}', fmt(max))}\n${shown.map((it) => assistantLine(it, lang)).join('\n')}`;
-  if (fits.length > shown.length) text += `\n${ar('budgetMore', lang).replace('{n}', String(fits.length - shown.length))}`;
-  return { intent: 'budget', text };
-}
 const ASSISTANT_DIETS = [
   { key: 'vegan', words: ['vegan'] },
   { key: 'dietVeg', words: ['vegetar', 'vejetaryen', 'wegetaria', 'vegjetar', 'veggie', 'fleischlos', 'etsiz', 'meatless'] },
-  { key: 'dietGluten', words: ['gluten', 'glüten'], excl: ['a'] },
-  { key: 'dietEgg', words: ['ohne ei', 'eifrei', 'yumurta', 'egg', 'fără ou', 'zonder ei', 'pa vez', 'bê hêk', 'bez jaj'], excl: ['e'] },
-  { key: 'dietMilk', words: ['laktose', 'lactose', 'laktoz', 'lactoz', 'milchfrei', 'ohne milch', 'sütsüz', 'dairy', 'zonder melk', 'bez mleka', 'pa qumësht', 'bê şîr'], excl: ['i'] },
-  { key: 'dietNuts', words: ['nuss', 'nüss', 'fındık', 'fıstık', 'nuts', 'peanut', 'noten', 'nuci', 'arrë', 'orzech', 'gûz'], excl: ['c', 'g'] },
 ];
 function dietReply(q, lang) {
   const d = ASSISTANT_DIETS.find((x) => x.words.some((w) => q.includes(w)));
@@ -3904,19 +3886,19 @@ function nextCampaignHint(lang) {
   return ar('hintLunchGeneral', lang);
 }
 
-function getAssistantReply(qRaw, lang) {
+function getAssistantReply(qRaw, lang, ALL_MENU_ITEMS) {
   if(lostCard(qRaw))return {intent:'cardhelp',text:recoveryWords(lang)[27]};
   const q = qRaw.toLowerCase().trim();
   const now = new Date();
   const status = getOpenStatus(now);
   const has = (...words) => words.some((w) => q.includes(w));
 
-  const budget = budgetReply(q, lang); if (budget) return budget;
+
   const diet = dietReply(q, lang); if (diet) return diet;
   const neu = newItemsReply(q, lang); if (neu) return neu;
 
   // 1) Numeric item lookup takes priority (e.g. "201", "25 numaralı pizza")
-  const numMatch = q.match(/\d+/);
+  const numMatch = /uhr|saat|\d:\d/.test(q)?null:q.match(/\d+/);
   if (numMatch) {
     const found = ALL_MENU_ITEMS.find((it) => it.number === numMatch[0]);
     if (found) return { intent: 'item', itemId: found.id, text: ar('itemFound', lang).replace('{num}', found.number).replace('{name}', mx(found.name, lang)).replace('{price}', formatItemPriceText(found)).replace('{desc}', found.desc ? mx(found.desc, lang) : '') };
@@ -3953,7 +3935,7 @@ function getAssistantReply(qRaw, lang) {
   if (has('sponsor', 'sponzor', 'spende', 'spenden', 'bağış', 'trikot')) {
     return { intent: 'sponsor', text: ar('sponsor', lang) };
   }
-  if (has('açık', 'kapalı', 'saat', 'öffnung', 'geöffnet', 'geschlossen', 'uhr', 'hours', 'open ', 'closed', 'wann', 'godzin', 'otwart')) {
+  if (q===ar('chipOpen',lang).toLowerCase() || has('açık', 'kapalı', 'saat', 'öffnung', 'geöffnet', 'geschlossen', 'uhr', 'hours', 'open', 'closed', 'wann', 'godzin', 'otwart')) {
     const H = hoursTexts(lang, now);
     const hoursSummary = [H.lines.join(' · '), H.closedLine, ...H.notes].filter(Boolean).join('. ');
     if (status.open) return { intent: 'hours', text: `${hT('openNowToday', lang).replace('{t}', status.closeAt || '22:00')} ${hoursSummary}` };
@@ -4163,27 +4145,43 @@ function RobotFace() {
   );
 }
 
-function AIAssistant() {
+function AssistantPreview(){
+ const [lang,setLang]=useState('de'),[rows,setRows]=useState([])
+ const api=async(action,data)=>{
+  if(action==='assistantCreate')setRows(old=>[{key:String(Date.now()),value:{...data,ts:Date.now(),category:classify(data.message)}},...old])
+  if(action==='assistantResolve')setRows(old=>old.filter(r=>r.key!==data.key))
+  return {ok:true}
+ }
+ return <LangContext.Provider value={{lang,t:key=>UI[key]?.[lang]??UI[key]?.de??key,go:()=>{}}}>
+ <main style={{background:'#efeade',minHeight:'100dvh',padding:'20px 12px'}}>
+ <div style={{maxWidth:420,margin:'auto'}}>
+ <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',color:'#173f29',paddingBottom:12}}><b>BODRUM · DEMO</b>
+ <select aria-label="Sprache" style={{padding:8,borderRadius:12}} value={lang} onChange={e=>setLang(e.target.value)}>{LANGS.map(l=><option key={l} value={l}>{l.toUpperCase()}</option>)}</select></div>
+ <AIAssistant key={lang} preview api={api}/>
+ <TeamInbox api={api} previewRows={rows}/>
+ <small>Demo · Keine Übermittlung ans Restaurant. / Test · Mesajlar restorana iletilmez.</small></div></main></LangContext.Provider>
+}
+function AIAssistant({preview=false,api=contactApi}) {
   const [helpCard,setHelpCard]=useState(false);
   const { lang, t, go } = React.useContext(LangContext);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(preview);
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
-  const [listening, setListening] = useState(false);
   const scrollRef = useRef(null);
-  const recogRef = useRef(null);
-  // Ausverkauft-Daten (Bestellseite: IDs, Speisekarte: Flag am Artikel)
-  const [soldOut, setSoldOut] = useState({ ids: [], names: [] });
-  const soldOutLoaded = useRef(false);
-  useEffect(() => {
-    if (!open || soldOutLoaded.current) return;
-    soldOutLoaded.current = true;
-    Promise.all([safeGet('siteconfig:soldOut'), safeGet('siteconfig:tischMenu')]).then(([ids, tm]) => {
-      const names = (tm?.items || []).filter((it) => it.soldOut).map((it) => String(tischText(it.name, 'de')).toLowerCase());
-      setSoldOut({ ids: Array.isArray(ids) ? ids : [], names });
-    }).catch(() => {});
-  }, [open]);
-  const isSoldOut = (it) => !!it && (soldOut.ids.includes(it.id) || soldOut.names.includes(it.name.toLowerCase()));
+  const [catalog, setCatalog] = useState(null);
+  useEffect(()=>{
+    if(!open || preview)return;
+    let active=true;
+    const keys=['siteconfig:soldOut','siteconfig:tischMenu','siteconfig:priceOverrides'];
+    keys.forEach(key=>kvCache.delete(key));
+    Promise.all(keys.map(key=>safeGet(key))).then(([ids,tm,prices])=>{
+      if(!active)return;
+      const names=new Set((tm?.items||[]).filter(it=>it.soldOut).map(it=>String(tischText(it.name,'de')).toLowerCase()));
+      setCatalog(applyOverridesToFlatList(ALL_MENU_ITEMS,prices,null,Array.isArray(ids)?ids:[]).map(it=>({...it,soldOut:it.soldOut||names.has(it.name.toLowerCase())})));
+    }).catch(()=>{if(active)setCatalog(null)});
+    return ()=>{active=false};
+  },[open,preview]);
+  const isSoldOut = it=>!!it?.soldOut;
   // Aktions-Sprechblase am Roboter-Button
   const [bubble, setBubble] = useState(null);
   const [bubbleClosed, setBubbleClosed] = useState(() => { try { return !!sessionStorage.getItem('bk_camp_bubble_x'); } catch { return false; } });
@@ -4213,6 +4211,7 @@ function AIAssistant() {
 
   // Proactive auto-open: once per browser session, if idle ~28s and never opened
   useEffect(() => {
+    if(preview)return;
     try {
       if (sessionStorage.getItem('bk_assistant_nudged')) return;
     } catch {}
@@ -4231,67 +4230,32 @@ function AIAssistant() {
   const send = (text) => {
     const q = (text ?? input).trim();
     if (!q) return;
-    const qLang = detectQueryLang(q) || lang;
-    const res0 = getAssistantReply(q, qLang);
-    let { intent, text: reply, catKey } = res0;
+    const qLang = chips.includes(q) ? lang : detectQueryLang(q) || lang;
+    const copy=assistantWords(qLang);
+    const category=classify(q);
+    const items=(catalog||ALL_MENU_ITEMS).map(it=>({...it,localized:mx(it.name,qLang)}));
+    const previous=messages[messages.length-1];
+    const query=previous?.intent==='allergen'&&/^#?\d{1,3}[a-z]?$/i.test(q)?'Allergen '+q:q;
+    const menu=menuReply(query,qLang,{items,legend:ALLERGEN_LEGEND});
+    const res0=menu?.intent==='allergen'?menu:category!=='question'?{intent:'complaint',text:copy[2],unresolved:true}:menu||getAssistantReply(q,qLang,items);
+    let {intent,text:reply,catKey}=res0;
+    if(intent==='fallback')reply=copy[3];
+    const handoff=res0.unresolved||intent==='fallback';
     if (res0.itemId) {
-      const it = ALL_MENU_ITEMS.find((x) => x.id === res0.itemId);
+      const it = items.find((x) => x.id === res0.itemId);
       if (isSoldOut(it)) {
-        const alts = ALL_MENU_ITEMS.filter((x) => x.catKey === it.catKey && x.id !== it.id && !isSoldOut(x));
+        const alts = items.filter((x) => x.catKey === it.catKey && x.id !== it.id && !isSoldOut(x));
         const alt = alts[Math.floor(Math.random() * alts.length)];
         reply = ar('soldOut', qLang).replace('{name}', mx(it.name, qLang)) + (alt ? ar('soldOutAlt', qLang).replace('{alt}', mx(alt.name, qLang)).replace('{price}', formatItemPriceText(alt)) : '');
         intent = 'soldout';
         catKey = it.catKey;
       }
     }
-    logEvent('assistant_' + intent, { q: intent==='cardhelp'?'Code vergessen':q.replace(/BK-?[A-Z0-9]{4}\b|\S+@\S+|\b\d{6,8}\b/gi,'…').slice(0,200) });
+    if(!preview) logEvent('assistant_'+intent);
     setInput('');
-    if (intent !== 'fallback') {
-      // Kurzes "schreibt…", damit die Antwort natürlicher wirkt (max. ~1 s)
-      const typingId = Date.now() + Math.random();
-      setMessages((m) => [...m, { from: 'user', text: q }, { from: 'bot', text: '…', id: typingId }]);
-      const wait = 450 + Math.min(String(reply).length * 4, 550);
-      setTimeout(() => {
-        setMessages((m) => m.map((msg) => (msg.id === typingId ? { from: 'bot', text: reply, intent, catKey, lang: qLang } : msg)));
-      }, wait);
-      return;
-    }
-    // Kein Keyword-Treffer: an die echte KI weiterreichen (kostet etwas,
-    // daher bewusst nur in diesem Fallback-Fall, nicht bei jeder Nachricht).
-    const thinkingId = Date.now() + Math.random();
-    setMessages((m) => [...m, { from: 'user', text: q }, { from: 'bot', text: '…', id: thinkingId }]);
-    fetch('/api/ask-ai', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question: q, lang: qLang }),
-    }).then((r) => r.json()).then((d) => {
-      setMessages((m) => m.map((msg) => (msg.id === thinkingId ? { from: 'bot', text: d.answer || reply } : msg)));
-    }).catch(() => {
-      setMessages((m) => m.map((msg) => (msg.id === thinkingId ? { from: 'bot', text: reply } : msg)));
-    });
+    setMessages(m=>[...m.slice(-38),{from:'user',text:q},{from:'bot',text:reply,intent,catKey,lang:qLang,forward:handoff?q:null,id:Date.now()+Math.random()}]);
   };
-
-  const startVoiceInput = () => {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) { alert('Ses tanıma bu tarayıcıda desteklenmiyor.'); return; }
-    const recog = new SR();
-    recog.lang = SPEECH_LOCALE[lang] || 'de-DE';
-    recog.interimResults = false;
-    recog.maxAlternatives = 1;
-    recog.onstart = () => setListening(true);
-    recog.onend = () => setListening(false);
-    recog.onerror = () => setListening(false);
-    recog.onresult = (e) => {
-      const transcript = e.results[0][0].transcript;
-      send(transcript);
-    };
-    recogRef.current = recog;
-    recog.start();
-  };
-
-  const chips = [ar('chipOpen', lang), ar('chipRecommend', lang), ar('chipAddress', lang)];
-  const speechSupported = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
-
+  const chips=[...assistantWords(lang).slice(0,2),ar('chipOpen',lang)];
   if(helpCard)return <LoyaltyModal rescueFirst lang={lang} t={t} onClose={()=>setHelpCard(false)}/>;
   return (
     <>
@@ -4301,7 +4265,7 @@ function AIAssistant() {
         @keyframes msgUser { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: none; } }
         @media (prefers-reduced-motion: reduce) { [style*="typeDot"], [style*="msgBot"], [style*="msgUser"] { animation: none !important; } }
       `}</style>
-      {bubble && !open && !bubbleClosed && (
+      {!preview&&<>{bubble && !open && !bubbleClosed && (
         <div onClick={openFromBubble} role="button" className="fixed right-5 z-40 max-w-[230px] pl-3.5 pr-8 py-2.5 rounded-2xl text-xs font-black cursor-pointer" style={{ bottom: 92, background: CREAM, color: GREEN, boxShadow: `0 10px 26px rgba(${GREEN_RGB},.28)`, border: `2px solid ${ORANGE}`, animation: 'modalCardUp .35s ease' }}>
           {bubble}
           <button onClick={closeBubble} aria-label="Close" className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full flex items-center justify-center" style={{ background: `rgba(${GREEN_RGB},.08)` }}><X size={11} color={GREEN} /></button>
@@ -4309,23 +4273,24 @@ function AIAssistant() {
         </div>
       )}
       <button
-        onClick={() => setOpen((v) => !v)}
+        aria-label={t('assistantTitle')} aria-expanded={open} onClick={() => setOpen((v) => !v)}
         className="fixed bottom-5 right-5 z-40 w-16 h-16 rounded-full flex items-center justify-center"
         style={{ background: `linear-gradient(135deg, ${ORANGE}, #ff8a3d)`, boxShadow: '0 10px 28px rgba(230,90,10,.5)', animation: open ? 'none' : 'goldGlow 2.4s ease-in-out infinite' }}
       >
         {open ? <span className="text-2xl">✕</span> : <LottiePlayer src="/animations/robot.json" size={58} loop placeholder={<RobotFace />} />}
       </button>
 
+      </>}
       {open && (
-        <div className="fixed bottom-24 right-5 z-40 w-[92vw] max-w-sm rounded-3xl overflow-hidden flex flex-col" style={{ height: '65vh', maxHeight: 520, background: CREAM, boxShadow: '0 20px 50px rgba(0,0,0,.35)' }}>
+        <div className="fixed bottom-24 right-5 z-40 w-[92vw] max-w-sm rounded-3xl overflow-hidden flex flex-col" style={{ height:'min(72dvh,600px)',maxHeight:'calc(100dvh - 112px)',...(preview?{position:'relative',bottom:0,right:0,width:'100%',maxWidth:'none'}:{right:'min(4vw,20px)'}),background: CREAM, boxShadow: '0 20px 50px rgba(0,0,0,.35)' }}>
           <div className="px-4 py-3 flex items-center gap-2.5 flex-shrink-0" style={{ background: `linear-gradient(135deg, ${GREEN}, ${tg('#0e2a1c')})` }}>
             <div className="flex-shrink-0" style={{ width: 44, height: 44, margin: '-6px 0' }}><LottiePlayer src="/animations/welcome.json" size={44} placeholder={<span className="text-lg">🤖</span>} /></div>
-            <div className="text-white font-black text-sm">{t('assistantTitle')}</div>
+            <div className="text-white font-black text-sm">{t('assistantTitle')} <small style={{color:'#ffd091'}}> 2.0</small></div>
           </div>
 
-          <div ref={scrollRef} className="flex-1 overflow-y-auto px-3.5 py-3 space-y-2.5">
+          <div role="log" style={{overflowWrap:"anywhere"}} ref={scrollRef} className="flex-1 overflow-y-auto px-3.5 py-3 space-y-2.5">
             {messages.map((m, i) => (
-              <div key={i} className={`flex flex-col ${m.from === 'user' ? 'items-end' : 'items-start'}`}>
+              <div key={m.id||i} className={`flex flex-col ${m.from === 'user' ? 'items-end' : 'items-start'}`}>
                 <div
                   className="px-3.5 py-2.5 rounded-2xl text-sm font-medium max-w-[85%] whitespace-pre-wrap flex items-end gap-1.5"
                   style={m.from === 'user'
@@ -4341,7 +4306,8 @@ function AIAssistant() {
                     <button onClick={() => speakText(m.text, m.lang || lang)} className="flex-shrink-0 opacity-60" title="Vorlesen">🔊</button>
                   )}
                 </div>
-                {m.from==='bot'&&m.intent==='cardhelp'&&<button style={{display:'block',background:'#ffda81',color:'#113b2c',fontWeight:700,padding:'12px 14px',borderRadius:14,marginTop:10}} onClick={()=>{setOpen(false);setHelpCard(true)}}>{recoveryWords(m.lang||lang)[1]} →</button>}
+                {m.forward&&<Forward api={api} question={m.forward} lang={m.lang}/>}
+                {!preview&&m.from==='bot'&&m.intent==='cardhelp'&&<button style={{display:'block',background:'#ffda81',color:'#113b2c',fontWeight:700,padding:'12px 14px',borderRadius:14,marginTop:10}} onClick={()=>{setOpen(false);setHelpCard(true)}}>{recoveryWords(m.lang||lang)[1]} →</button>}
                   {m.from === 'bot' && m.intent === 'sponsor' && (
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     <button
@@ -4370,10 +4336,10 @@ function AIAssistant() {
                   <button onClick={() => go('whatsapp')} className="mt-1.5 px-3.5 py-2 rounded-full font-bold text-xs text-white" style={{ background: `linear-gradient(135deg, ${ORANGE}, #ff8a3d)` }}>📋 Zur Speisekarte</button>
                 )}
                 {m.from === 'bot' && m.intent === 'order' && !orderingEnabled() && onlineOrderOn() && (
-                  <a href={ONLINE_ORDER_URL} target="_blank" rel="noopener noreferrer" onClick={() => logEvent('online_order_click', { from: 'assistant' })} className="mt-1.5 px-3.5 py-2 rounded-full font-bold text-xs text-white inline-block" style={{ background: 'linear-gradient(120deg, #ff3d68, #ff6a1a)' }}>🛍️ {ONLINE_ORDER_T.title[lang] || ONLINE_ORDER_T.title.de}</a>
+                  <a href={ONLINE_ORDER_URL} target="_blank" rel="noopener noreferrer" onClick={() => !preview && logEvent('online_order_click', { from: 'assistant' })} className="mt-1.5 px-3.5 py-2 rounded-full font-bold text-xs text-white inline-block" style={{ background: 'linear-gradient(120deg, #ff3d68, #ff6a1a)' }}>🛍️ {ONLINE_ORDER_T.title[lang] || ONLINE_ORDER_T.title.de}</a>
                 )}
                 {m.from === 'bot' && m.intent === 'address' && (
-                  <a href="https://www.google.com/maps/dir/?api=1&destination=Oyther+Stra%C3%9Fe+37%2C+49377+Vechta" target="_blank" rel="noopener noreferrer" onClick={() => logEvent('route', { from: 'assistant' })} className="mt-1.5 px-3.5 py-2 rounded-full font-bold text-xs text-white inline-block" style={{ background: `linear-gradient(135deg, ${ORANGE}, #ff8a3d)` }}>{t('contactRoute')}</a>
+                  <a href="https://www.google.com/maps/dir/?api=1&destination=Oyther+Stra%C3%9Fe+37%2C+49377+Vechta" target="_blank" rel="noopener noreferrer" onClick={() => !preview && logEvent('route', { from: 'assistant' })} className="mt-1.5 px-3.5 py-2 rounded-full font-bold text-xs text-white inline-block" style={{ background: `linear-gradient(135deg, ${ORANGE}, #ff8a3d)` }}>{t('contactRoute')}</a>
                 )}
                 {m.from === 'bot' && (m.intent === 'category' || m.intent === 'joppie' || m.intent === 'campaign' || m.intent === 'new' || m.intent === 'soldout') && m.catKey && (
                   <button
@@ -4401,16 +4367,12 @@ function AIAssistant() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') send(); }}
-              placeholder={t('assistantPlaceholder')}
-              className="flex-1 px-3.5 py-2.5 rounded-full text-sm outline-none"
+              maxLength={500} aria-label={t('assistantPlaceholder')} placeholder={t('assistantPlaceholder')}
+              className="flex-1 min-w-0 px-3.5 py-2.5 rounded-full text-base"
               style={{ background: '#fff', color: GREEN, border: '1px solid #e3d5bd' }}
             />
-            {speechSupported && (
-              <button onClick={startVoiceInput} className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: listening ? CHILI : '#f0e5cf', animation: listening ? 'closedBlink 1s ease-in-out infinite' : 'none' }}>
-                <span className="text-base">🎙️</span>
-              </button>
-            )}
-            <button onClick={() => send()} className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: ORANGE }}>
+            <VoiceButton lang={lang} onText={text=>setInput(prev=>[prev.trim(),text].filter(Boolean).join(' ').slice(0,500))}/>
+            <button aria-label={assistantWords(lang)[9]} onClick={() => send()} className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: ORANGE }}>
               <ArrowRight size={17} color="#fff" />
             </button>
           </div>
@@ -12696,7 +12658,7 @@ function StaffPanelView({ back }) {
                     const key = v.value.event.replace('assistant_', '');
                     byIntent[key] = (byIntent[key] || 0) + 1;
                   });
-                  const intentLabels = { cardhelp:'Karte wiederfinden', yogurt: '🥣 Joghurtsoße', hours: '🕐 Öffnungszeiten', address: '📍 Adresse', phone: '📞 Telefon', halal: '☪️ Halal', allergen: 'ⓘ Allergene', order: '🥙 Bestellung', delivery: '🚫 Lieferung', payment: '💳 Zahlung', steak: '🥩 Steak', recommend: '🎲 Empfehlung', menu: '📋 Speisekarte', item: '🍽️ Artikel-Suche', category: '🍕 Kategorie-Frage', joppie: '🥫 Joppiesauce', campaign: '🔥 Aktion empfohlen (lief gerade)', campaign_info: '💡 Aktionen erfragt', budget: '💶 Budget-Frage', bubble_click: '💬 Aktions-Blase angetippt', diet: '🌱 Ernährung/Allergene', new: '✨ Was ist neu?', soldout: '😕 Ausverkauft-Artikel gefragt', fallback: '🤔 Nicht verstanden' };
+                  const intentLabels = { complaint:'Rückmeldungen', cardhelp:'Karte wiederfinden', yogurt: '🥣 Joghurtsoße', hours: '🕐 Öffnungszeiten', address: '📍 Adresse', phone: '📞 Telefon', halal: '☪️ Halal', allergen: 'ⓘ Allergene', order: '🥙 Bestellung', delivery: '🚫 Lieferung', payment: '💳 Zahlung', steak: '🥩 Steak', recommend: '🎲 Empfehlung', menu: '📋 Speisekarte', item: '🍽️ Artikel-Suche', category: '🍕 Kategorie-Frage', joppie: '🥫 Joppiesauce', campaign: '🔥 Aktion empfohlen (lief gerade)', campaign_info: '💡 Aktionen erfragt', budget: '💶 Budget-Frage', bubble_click: '💬 Aktions-Blase angetippt', diet: '🌱 Ernährung/Allergene', new: '✨ Was ist neu?', soldout: '😕 Ausverkauft-Artikel gefragt', fallback: '🤔 Nicht verstanden' };
                   const intentOrder = Object.entries(byIntent).sort((a, b) => b[1] - a[1]);
                   const unrecognized = assistantEvents
                     .filter((v) => v.value.event === 'assistant_fallback' && v.value.q)
@@ -12844,6 +12806,7 @@ function StaffPanelView({ back }) {
           {tab === 'messages' && (
             <div className="px-5 sp-tab">
               <CateringInbox paused={!CATERING_ENABLED} onNewCount={setCateringNew} />
+              <TeamInbox api={contactApi}/>
               <LiveContactInbox />
             </div>
           )}
@@ -15522,6 +15485,7 @@ function AppMain() {
 }
 
 export default function App() {
+  if(import.meta.env.VITE_VERCEL_ENV!=='production' && new URLSearchParams(location.search).has('ki-demo') && (location.hostname.endsWith('.vercel.app') || import.meta.env.DEV))return <AssistantPreview/>;
   const diag = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('lottietest');
   const spamDemo = new URLSearchParams(window.location.search).has('spam-preview') && import.meta.env.VITE_VERCEL_ENV !== 'production' && (window.location.hostname.endsWith('.vercel.app') || import.meta.env.DEV);
   return spamDemo ? <ContactSpamDemo /> : diag ? <LottieDiag /> : <AppMain />;
