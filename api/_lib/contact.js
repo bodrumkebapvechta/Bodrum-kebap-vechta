@@ -1,8 +1,9 @@
 // Contact operations behind the existing /api/staff-write route (Vercel Hobby function limit).
 import crypto from 'node:crypto';
 import { isIP } from 'node:net';
-import { SUPABASE_URL, kvSet, kvGet, kvList, verifyToken } from './staff.js';
+import { SUPABASE_URL, kvSet, kvGet, kvList, kvDelete, verifyToken } from './staff.js';
 import { classifyContact, validateContact, normalizeDomain } from './contact-spam.js';
+import { classify, redact } from '../../AssistantLogic.js';
 
 const PREFIX = 'secret:contactmsg:';
 const BLOCKLIST = 'secret:contact-blocklist';
@@ -28,12 +29,12 @@ const getBlocks = async () => { const x = await kvGet(BLOCKLIST); return Array.i
 const header = (req,k) => String(req.headers?.[k] || '');
 const allowedOrigin = (req) => !header(req,'origin') || ['https://www.bodrumkebapvechta.de','https://bodrumkebapvechta.de'].includes(header(req,'origin'));
 
-async function reserve(req, item) {
+async function reserve(req, item, scope = 'contact') {
   // Vercel overwrites this header; never accept an arbitrary client-supplied rate key.
   const ip = header(req, 'x-vercel-forwarded-for').split(',')[0].trim();
   if (!isIP(ip)) throw new Error('No trusted client address');
-  const fingerprint = hash('contact-text:' + item.message.normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim());
-  const client = hash('contact-client:' + ip);
+  const fingerprint = hash(scope + '-text:' + item.message.normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim());
+  const client = hash(scope + '-client:' + ip);
   return await rpc('contact_reserve_slot', { client_hash:client, message_hash:fingerprint });
 }
 async function verifyCaptcha(token) {
@@ -83,8 +84,56 @@ async function notify(item) {
   const results = await Promise.allSettled(tasks);
   if (!access || !key || results.some(r => r.status === 'rejected')) console.warn('[contact] notification unavailable; message retained');
 }
+const TICKETS = 'secret:assistant:';
+const TICKET_KEY = /^secret:assistant:\d{13}-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+const TICKET_TTL = 7 * 86400000;
+const TICKET_TYPES = new Set(['question','quality','missing','delay','service','billing','other']);
+async function purgeTickets() {
+  const filter = new URLSearchParams({
+    key:'like.' + TICKETS + '*',
+    updated_at:'lt.' + new Date(Date.now() - TICKET_TTL).toISOString()
+  });
+  const result = await fetch(SUPABASE_URL + '/rest/v1/kv_store?' + filter, {
+    method:'DELETE', headers:serverHeaders(), signal:AbortSignal.timeout(6000)
+  });
+  if (!result.ok) throw new Error('Queue cleanup failed');
+}
 export async function cleanupContacts() {
-  if (LIVE()) await rpc('contact_cleanup', {});
+  if (LIVE()) await Promise.all([rpc('contact_cleanup', {}), purgeTickets()]);
+}
+
+// Explicit guest handoff only. Never invoke the contact form's translation,
+// mail, push or blocklist integrations for these short-lived staff tickets.
+async function assistantTicket(req, body) {
+  if (!/^application\/json\b/i.test(header(req,'content-type')) ||
+      header(req,'sec-fetch-site') === 'cross-site') return [403,{error:'Ungültige Anfrage'}];
+  if (body.contact === 'assistantCreate') {
+    if (typeof body.message !== 'string' || body.message.length > 500 || !STORED_LANGS.has(body.lang))
+      return [400,{error:'Ungültige Eingabe'}];
+    const message = redact(body.message.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,' ')).trim().slice(0,500);
+    if (!/[\p{L}\p{N}]/u.test(message)) return [400,{error:'Ungültige Eingabe'}];
+    if (!await reserve(req,{message},'assistant')) return [429,{error:'Bitte später erneut versuchen.'}];
+    const category = classify(message);
+    const ticket = {message,lang:body.lang,ts:Date.now(),category:TICKET_TYPES.has(category)?category:'question'};
+    if (!await kvSet(TICKETS + ticket.ts + '-' + uuid(),ticket)) return [503,{error:'Speichern fehlgeschlagen'}];
+    return [200,{ok:true}];
+  }
+  if (!await verifyToken(body.token)) return [401,{error:'Nicht angemeldet'}];
+  if (body.contact === 'assistantResolve') {
+    if (typeof body.key !== 'string' || !TICKET_KEY.test(body.key)) return [400,{error:'Ungültige Auswahl'}];
+    if (!await kvDelete(body.key)) return [409,{error:'Bitte Liste aktualisieren.'}];
+    return [200,{ok:true}];
+  }
+  const rows = [];
+  for (const {key,value} of await kvList(TICKETS,200)) {
+    if (!TICKET_KEY.test(key) || !value || !Number.isSafeInteger(value.ts) ||
+        value.ts <= Date.now()-TICKET_TTL || value.ts > Date.now() ||
+        !STORED_LANGS.has(value.lang) || !TICKET_TYPES.has(value.category) ||
+        typeof value.message !== 'string' || value.message.length > 500) continue;
+    const {ts,lang,category,message} = value;
+    rows.push({key,value:{ts,lang,category,message}});
+  }
+  return [200,{rows}];
 }
 function publicRow(row, blocks) {
   const v = sanitizeStoredContact(row.value);
@@ -127,6 +176,8 @@ export async function handleContact(req, body) {
       return [200,{result:classifyContact({...item,website:body.website},blocklist)}];
     }
     if (!allowedOrigin(req)) return [403,{error:'Origin nicht erlaubt'}];
+    if (['assistantCreate','assistantList','assistantResolve'].includes(body.contact))
+      return await assistantTicket(req,body);
     if (body.contact === 'create') {
       const item = validateContact(body);
       if (!item) return [400,{error:'Ungültige Eingabe'}];
